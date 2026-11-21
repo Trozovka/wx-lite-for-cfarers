@@ -35,27 +35,11 @@ def downsample(data, step):
 
 
 def pack(grib_path, out_path, step=4, bounds=None):
-    """bounds: optional (lat_min, lat_max, lon_min, lon_max) in this
-    project's own -180..180 longitude convention -- when given, these are
-    written to the header directly instead of being derived from the
-    GRIB's own lat/lon arrays.
-
-    This matters for correctness, not just style: GRIB2 data from NOMADS
-    is natively in 0..360 longitude (not -180..180, which Tiles.py, the
-    Kotlin app, and every user-entered coordinate in this project use
-    throughout). Confirmed as a real, live bug affecting published data --
-    a Western-hemisphere tile (e.g. -120 to -60) came back with header
-    lon_min/lon_max of 240/300 (the same physical span, just the wrong
-    convention, an unconverted +360 offset). Worse: for a tile straddling
-    the 0/360 wraparound point (e.g. -60 to 0), the raw longitude array's
-    own values wrap (e.g. ...,359.75, 0.0), so naively taking min()/max()
-    of that array picks up the wrap point as if it were the lowest value
-    instead of recognizing it's actually the top of one contiguous arc --
-    that tile's header came back as lon_min=0/lon_max=359.75, i.e.
-    "the whole world," when the actual data was a normal, correctly-sized
-    60-degree-wide regional grid the whole time. Passing the tile's own
-    already-known, already-correct request bounds sidesteps re-deriving
-    (and getting wrong) anything from the GRIB data at all.
+    """bounds: optional (lat_min, lat_max, lon_min, lon_max) in -180..180,
+    written to the header as given. Pass them: GRIB2 from NOMADS uses
+    0..360 longitude, and min()/max() of its longitude array gives wrong
+    headers (240/300 instead of -120/-60, or the whole world for a tile
+    crossing 0 degrees).
     """
     grbs = pygrib.open(grib_path)
     prmsl = grbs.select(shortName="prmsl")[0]

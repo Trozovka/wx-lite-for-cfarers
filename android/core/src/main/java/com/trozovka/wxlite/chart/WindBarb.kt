@@ -16,12 +16,9 @@ data class WindBarbSymbol(
      * only ever drawn in 5kt increments by convention), but NOT what
      * Beaufort force should be classified from -- see [trueSpeedKnots]. */
     val speedKnots: Int,
-    /** Unrounded speed in knots -- Beaufort.forceForKnots must use this,
-     * not [speedKnots]. Rounding to the nearest 5kt before classifying
-     * can shift the result by a whole Beaufort force near a boundary
-     * (e.g. a true 16.6kt wind is force 5, but rounds to 15kt first,
-     * which reads back as force 4) -- confirmed as a real bug, not
-     * theoretical, while auditing this calculation for accuracy. */
+    /** Unrounded speed in knots. Beaufort.forceForKnots must use this, not
+     * [speedKnots]: rounding to 5 kt first can drop a whole force
+     * (16.6 kt is force 5, but 15 kt reads as force 4). */
     val trueSpeedKnots: Double,
     val fromDirectionDeg: Double,
     val pennants: Int,

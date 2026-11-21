@@ -98,18 +98,10 @@ class MainActivity : Activity() {
         }
         topPanel.addView(setAreaBtn)
 
-        // Syncs the distinct tile(s) that actually CONTAIN each
-        // passage-plan waypoint (falls back to the tile under the
-        // crosshair if no area is set). Deliberately not the centroid
-        // (the arithmetic mean of a spread-out area can land nowhere near
-        // any of the actual points -- e.g. averaging Florida, the Irish
-        // Sea, Brittany, and Cuba lands mid-Atlantic, in open ocean,
-        // confirmed as a real bug this way) and not every tile the area's
-        // bounding box touches (pulls in tiles the area barely grazes).
-        // A tight-fitting single tile only exists for an area that's
-        // genuinely compact; a route that legitimately spans multiple
-        // regions needs multiple tiles synced to show real coverage --
-        // that's an honest reflection of the area defined, not a bug.
+        // Syncs every tile that contains a passage-plan waypoint (or the tile
+        // under the crosshair if no area is set). Not the centroid: the mean of
+        // a spread-out route can fall in open ocean. Not the whole bounding box:
+        // that pulls in tiles the route barely touches.
         val syncBtn = Button(this).apply {
             text = "Sync now"
             setOnClickListener {
