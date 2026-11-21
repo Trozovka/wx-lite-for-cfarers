@@ -25,7 +25,6 @@ import struct
 import sys
 from datetime import datetime, timezone
 
-import numpy as np
 import pygrib
 
 MAGIC = b"WXL1"
