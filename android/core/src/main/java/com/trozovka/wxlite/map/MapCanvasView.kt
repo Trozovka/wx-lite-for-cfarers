@@ -58,56 +58,56 @@ class MapCanvasView @JvmOverloads constructor(
      * since the label lives in the bottom bar alongside the date/time. */
     var onViewportChanged: (() -> Unit)? = null
 
-    private val backgroundPaint = Paint().apply { color = Color.WHITE; style = Paint.Style.FILL }
+    private val backgroundPaint = Paint().apply { color = Color.rgb(28, 43, 51); style = Paint.Style.FILL }
     private val gridPaint = Paint().apply {
-        color = Color.rgb(210, 210, 210); strokeWidth = 1f; style = Paint.Style.STROKE; isAntiAlias = true
+        color = Color.rgb(55, 71, 79); strokeWidth = 1f; style = Paint.Style.STROKE; isAntiAlias = true
     }
     private val gridLabelPaint = Paint().apply {
-        color = Color.rgb(130, 130, 130); textSize = 18f; isAntiAlias = true
+        color = Color.rgb(120, 144, 156); textSize = 18f; isAntiAlias = true
     }
     private val coastlinePaint = Paint().apply {
-        color = Color.rgb(90, 90, 90); strokeWidth = 2f; style = Paint.Style.STROKE; isAntiAlias = true
+        color = Color.rgb(207, 216, 220); strokeWidth = 2f; style = Paint.Style.STROKE; isAntiAlias = true
     }
     private val areaPaint = Paint().apply {
-        color = Color.BLACK; strokeWidth = 1.5f; style = Paint.Style.STROKE; isAntiAlias = true
+        color = Color.rgb(77, 182, 172); strokeWidth = 1.5f; style = Paint.Style.STROKE; isAntiAlias = true
         pathEffect = android.graphics.DashPathEffect(floatArrayOf(14f, 8f), 0f)
     }
-    private val areaVertexPaint = Paint().apply { color = Color.BLACK; style = Paint.Style.FILL; isAntiAlias = true }
+    private val areaVertexPaint = Paint().apply { color = Color.rgb(77, 182, 172); style = Paint.Style.FILL; isAntiAlias = true }
     private val areaLabelPaint = Paint().apply {
-        color = Color.BLACK; textSize = 22f; isAntiAlias = true; textAlign = Paint.Align.CENTER
+        color = Color.WHITE; textSize = 22f; isAntiAlias = true; textAlign = Paint.Align.CENTER
     }
     private val windBarbPaint = Paint().apply {
-        color = Color.BLACK; strokeWidth = 3f; style = Paint.Style.STROKE; isAntiAlias = true
+        color = Color.WHITE; strokeWidth = 3f; style = Paint.Style.STROKE; isAntiAlias = true
     }
     private val beaufortPaint = Paint().apply {
-        color = Color.BLACK; textSize = 32f; isAntiAlias = true; textAlign = Paint.Align.CENTER
+        color = Color.WHITE; textSize = 32f; isAntiAlias = true; textAlign = Paint.Align.CENTER
     }
     private val isobarPaint = Paint().apply {
-        color = Color.BLACK; strokeWidth = 2f; style = Paint.Style.STROKE; isAntiAlias = true
+        color = Color.rgb(176, 190, 197); strokeWidth = 2f; style = Paint.Style.STROKE; isAntiAlias = true
     }
     private val isobarLabelPaint = Paint().apply {
-        color = Color.BLACK; textSize = 20f; isAntiAlias = true; textAlign = Paint.Align.CENTER
+        color = Color.rgb(176, 190, 197); textSize = 20f; isAntiAlias = true; textAlign = Paint.Align.CENTER
     }
     private val centerLabelPaint = Paint().apply {
-        color = Color.BLACK; textSize = 50f; isAntiAlias = true; textAlign = Paint.Align.CENTER
+        color = Color.WHITE; textSize = 50f; isAntiAlias = true; textAlign = Paint.Align.CENTER
     }
     private val centerValuePaint = Paint().apply {
-        color = Color.BLACK; textSize = 28f; isAntiAlias = true; textAlign = Paint.Align.CENTER
+        color = Color.WHITE; textSize = 28f; isAntiAlias = true; textAlign = Paint.Align.CENTER
     }
     private val stormPaint = Paint().apply {
-        color = Color.BLACK; strokeWidth = 4f; style = Paint.Style.STROKE; isAntiAlias = true
+        color = Color.rgb(244, 81, 30); strokeWidth = 4f; style = Paint.Style.STROKE; isAntiAlias = true
     }
     private val stormLabelPaint = Paint().apply {
-        color = Color.BLACK; textSize = 30f; isAntiAlias = true; textAlign = Paint.Align.CENTER
+        color = Color.rgb(244, 81, 30); textSize = 30f; isAntiAlias = true; textAlign = Paint.Align.CENTER
     }
     private val crosshairPaint = Paint().apply {
-        color = Color.BLACK; strokeWidth = 2f; style = Paint.Style.STROKE; isAntiAlias = true
+        color = Color.WHITE; strokeWidth = 2f; style = Paint.Style.STROKE; isAntiAlias = true
     }
     private val lowTrackLinePaint = Paint().apply {
-        color = Color.RED; strokeWidth = 5f; style = Paint.Style.STROKE; isAntiAlias = true
+        color = Color.rgb(244, 81, 30); strokeWidth = 5f; style = Paint.Style.STROKE; isAntiAlias = true
     }
     private val lowTrackHeadPaint = Paint().apply {
-        color = Color.RED; style = Paint.Style.FILL; isAntiAlias = true
+        color = Color.rgb(244, 81, 30); style = Paint.Style.FILL; isAntiAlias = true
     }
 
     // Barbs were reported as "almost invisible" on a real device -- ~65%
