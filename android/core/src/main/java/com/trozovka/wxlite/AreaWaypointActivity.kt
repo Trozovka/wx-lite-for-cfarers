@@ -44,7 +44,7 @@ class AreaWaypointActivity : Activity() {
         super.onCreate(savedInstanceState)
         areaStore = AreaStore(this)
 
-        val scroll = ScrollView(this)
+        val scroll = ScrollView(this).apply { fitsSystemWindows = true }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(32, 64, 32, 32)
@@ -71,7 +71,7 @@ class AreaWaypointActivity : Activity() {
             // rule, giving the row-per-point layout a spreadsheet-like
             // grid feel without pulling in a table-layout dependency.
             root.addView(
-                android.view.View(this).apply { setBackgroundColor(Color.rgb(220, 220, 220)) },
+                android.view.View(this).apply { setBackgroundColor(Color.rgb(84, 110, 122)) },
                 LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 2),
             )
         }

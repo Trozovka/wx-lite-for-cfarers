@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Trozovka maritime apps: calm dark look, teal = OK / navigation, orange = attention. -->
+<resources>
+    <color name="tz_teal_bar">#FF00695C</color>
+    <color name="tz_teal">#FF26A69A</color>
+    <color name="tz_orange">#FFF4511E</color>
+    <color name="tz_slate">#FF263238</color>
+    <color name="tz_on_dark">#FFECEFF1</color>
+    <style name="Theme.TrozovkaDark" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:colorPrimary">@color/tz_teal_bar</item>
+        <item name="android:colorPrimaryDark">@color/tz_teal_bar</item>
+        <item name="android:colorAccent">@color/tz_teal</item>
+        <item name="android:colorButtonNormal">@color/tz_teal</item>
+        <item name="android:windowBackground">@color/tz_slate</item>
+        <item name="android:textColorPrimary">@color/tz_on_dark</item>
+        <item name="android:statusBarColor">@color/tz_teal_bar</item>
+        <item name="android:navigationBarColor">@color/tz_slate</item>
+    </style>
+</resources>

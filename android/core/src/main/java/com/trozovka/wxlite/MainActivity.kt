@@ -74,7 +74,11 @@ class MainActivity : Activity() {
         // is sufficient; no onConfigurationChanged handling needed.
         val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
-        val root = FrameLayout(this)
+        val root = FrameLayout(this).apply {
+            // Newer Android draws apps under the system bars; keep content clear of them.
+            fitsSystemWindows = true
+            setBackgroundColor(TEAL_BAR)
+        }
 
         mapView = MapCanvasView(this)
         root.addView(mapView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
@@ -86,8 +90,26 @@ class MainActivity : Activity() {
         // rather than consuming most of a short screen's height.
         val topPanel = LinearLayout(this).apply {
             orientation = if (isLandscape) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
-            setPadding(if (isLandscape) 16 else 24, if (isLandscape) 16 else 64, 16, 12)
-            setBackgroundColor(Color.argb(200, 255, 255, 255))
+            setPadding(if (isLandscape) 16 else 24, 12, 16, 12)
+            setBackgroundColor(PANEL)
+        }
+
+        // Teal header: app name + version, gear opens How to use / About.
+        val versionName = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "?"
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(TEAL_BAR)
+            setPadding(32, 18, 16, 18)
+            addView(TextView(this@MainActivity).apply {
+                text = "${applicationInfo.loadLabel(packageManager)}  v$versionName"
+                setTextColor(Color.WHITE); textSize = 18f; setTypeface(typeface, android.graphics.Typeface.BOLD)
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            addView(TextView(this@MainActivity).apply {
+                text = "\u2699"; textSize = 26f; setTextColor(Color.WHITE); setPadding(24, 0, 24, 0)
+                contentDescription = "Settings"
+                setOnClickListener { showSettingsMenu() }
+            })
         }
 
         val setAreaBtn = Button(this).apply {
@@ -115,13 +137,8 @@ class MainActivity : Activity() {
         }
         topPanel.addView(syncBtn)
 
-        val aboutBtn = Button(this).apply {
-            text = "About"
-            setOnClickListener { showAboutDialog() }
-        }
-        topPanel.addView(aboutBtn)
 
-        statusView = TextView(this).apply { textSize = 12f }
+        statusView = TextView(this).apply { textSize = 12f; setTextColor(ON_DARK) }
         if (isLandscape) {
             topPanel.addView(
                 statusView,
@@ -131,12 +148,14 @@ class MainActivity : Activity() {
             topPanel.addView(statusView)
         }
 
+        val topBlock = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(header, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            addView(topPanel, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        }
         root.addView(
-            topPanel,
-            FrameLayout.LayoutParams(
-                if (isLandscape) FrameLayout.LayoutParams.MATCH_PARENT else FrameLayout.LayoutParams.WRAP_CONTENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-            ).apply {
+            topBlock,
+            FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT).apply {
                 gravity = Gravity.TOP or Gravity.START
             },
         )
@@ -147,22 +166,22 @@ class MainActivity : Activity() {
         // this panel doesn't also eat vertical space on a short screen.
         val bottomBar = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(16, if (isLandscape) 8 else 16, 16, if (isLandscape) 12 else 32)
-            setBackgroundColor(Color.argb(200, 255, 255, 255))
+            setPadding(16, if (isLandscape) 8 else 16, 16, if (isLandscape) 12 else 20)
+            setBackgroundColor(PANEL)
         }
 
         if (isLandscape) {
             val infoRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            crosshairLabel = TextView(this).apply { textSize = 12f; gravity = Gravity.CENTER }
-            hourLabel = TextView(this).apply { textSize = 12f; gravity = Gravity.CENTER }
+            crosshairLabel = TextView(this).apply { textSize = 12f; gravity = Gravity.CENTER; setTextColor(ON_DARK) }
+            hourLabel = TextView(this).apply { textSize = 12f; gravity = Gravity.CENTER; setTextColor(ON_DARK) }
             infoRow.addView(crosshairLabel, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             infoRow.addView(hourLabel, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             bottomBar.addView(infoRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         } else {
-            crosshairLabel = TextView(this).apply { textSize = 14f; gravity = Gravity.CENTER }
+            crosshairLabel = TextView(this).apply { textSize = 14f; gravity = Gravity.CENTER; setTextColor(ON_DARK) }
             bottomBar.addView(crosshairLabel, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
 
-            hourLabel = TextView(this).apply { textSize = 14f; gravity = Gravity.CENTER }
+            hourLabel = TextView(this).apply { textSize = 14f; gravity = Gravity.CENTER; setTextColor(ON_DARK) }
             bottomBar.addView(hourLabel, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }
 
@@ -271,10 +290,35 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun showSettingsMenu() {
+        AlertDialog.Builder(this)
+            .setTitle("Settings")
+            .setItems(arrayOf("How to use", "About")) { _, which -> if (which == 0) showHowTo() else showAboutDialog() }
+            .show()
+    }
+
+    private fun showHowTo() {
+        val days = if (intent.getStringExtra(EXTRA_TIER) == "PAID") "10 days" else "1 day (Pro: 10 days)"
+        AlertDialog.Builder(this)
+            .setTitle("How to use")
+            .setMessage(
+                "What it is: a weather chart for your voyage that works offline. It downloads one small file, " +
+                    "then shows wind, highs and lows with isobars, and tropical cyclones without internet.\n\n" +
+                    "1. Tap Set Passage Area and enter up to 10 points of your route (degrees and minutes).\n" +
+                    "2. Tap Sync now while you have internet (even slow ship internet is fine). It downloads a few hundred KB.\n" +
+                    "3. Move the map with your finger; the crosshair shows the position. Use Earlier / Later to step through the forecast ($days).\n" +
+                    "4. Sync again each day for a fresh forecast.\n\n" +
+                    "Cyclones: Atlantic and East/Central Pacific (NHC) for now; West Pacific typhoons are coming.\n" +
+                    "This is an aid for planning. Always use official weather reports for safety decisions."
+            )
+            .setPositiveButton("Close", null)
+            .show()
+    }
+
     private fun showAboutDialog() {
         val tierLabel = when (intent.getStringExtra(EXTRA_TIER)) {
             "PAID" -> "Pro — 10-day forecast"
-            else -> "Lite — 1-day forecast"
+            else -> "Free — 1-day forecast"
         }
         val versionName = try {
             packageManager.getPackageInfo(packageName, 0).versionName
@@ -381,6 +425,9 @@ class MainActivity : Activity() {
     companion object {
         /** Intent extra: "PAID" or "FREE" (default when absent). */
         const val EXTRA_TIER = "com.trozovka.wxlite.EXTRA_TIER"
+        private val TEAL_BAR = Color.rgb(0, 105, 92)
+        private val PANEL = Color.argb(230, 38, 50, 56)
+        private val ON_DARK = Color.rgb(236, 239, 241)
 
         private const val REQUEST_SET_AREA = 1001
     }
