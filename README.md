@@ -3,7 +3,7 @@
 A small, offline marine weather app for ships on slow, expensive satellite internet. Free, with a 1-day forecast.
 
 It works like a weather fax on your phone: wind (Beaufort force 5 and above), highs and lows with isobars,
-and tropical cyclone tracks. It downloads one small data file (a few hundred KB), not heavy map pictures,
+and tropical cyclone tracks (Atlantic and East/Central Pacific for now; West Pacific typhoons are coming). It downloads one small data file (a few hundred KB), not heavy map pictures,
 then works without internet.
 
 Note: this repo keeps its old name `wx-lite-for-cfarers` on purpose. The app downloads its weather data
@@ -13,7 +13,7 @@ Made by **[Trozovka](https://github.com/Trozovka) (John Winsome Munar)**, Master
 
 Need more days? **[WX Pro for Seafarers](https://trozovka.gumroad.com/l/wx-pro-for-seafarers)** has the 10-day forecast.
 
-Keywords: marine weather, offline weather, weather fax, GRIB, wind, isobars, typhoon, tropical cyclone, satellite internet, VSAT, Marlink, Android, seafarers, ship.
+Keywords: marine weather, offline weather, weather fax, GRIB, wind, isobars, hurricane, tropical cyclone, satellite internet, VSAT, Marlink, Android, seafarers, ship.
 
 ## Why it exists
 
@@ -24,7 +24,7 @@ internet when you press **Sync now**.
 ## What it does
 
 - 1-day forecast: wind barbs (force 5 and above), highs and lows with central pressure, isobars every 4 hPa,
-  tropical cyclone positions, movement arrows for lows.
+  tropical cyclone positions (NHC: Atlantic and East/Central Pacific; West Pacific/JTWC not yet), movement arrows for lows.
 - Full-screen map you can move and zoom (no map downloads), 1-degree grid, and a crosshair that shows the
   exact lat/lon under it.
 - Passage-plan area: up to 10 waypoints (degrees and minutes) joined in order, to mark the area of your voyage.
@@ -59,7 +59,7 @@ It is closed source and sold separately; this repo has no paid code.
   the APK, RAM and battery use small. Split into a `:core` library module (all shared logic and the screen
   itself) and a thin `:app` module, so the private paid app depends on `:core` instead of copying it.
   Internal package names still say `wxlite`; they are kept so existing installs keep updating.
-- **Data pipeline:** Python, pulling NOAA's public-domain GFS data (pressure/wind/temperature) and NHC/JTWC
+- **Data pipeline:** Python, pulling NOAA's public-domain GFS data (pressure/wind/temperature) and NHC
   tropical cyclone data, packed into a compact binary format (`.wxl`). See
   [Section 18 of PROJECT_SPEC.md](PROJECT_SPEC.md#18-data-source-decision-resolved-2026-08-03) for why NOAA.
 - **Hosting:** GitHub Actions (scheduled build) + GitHub Pages (static files). No server to run or pay for.

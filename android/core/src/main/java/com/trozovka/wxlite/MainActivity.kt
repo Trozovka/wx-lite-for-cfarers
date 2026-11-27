@@ -283,7 +283,7 @@ class MainActivity : Activity() {
         }
         val message = "Trozovka WX $tierLabel — v$versionName\n\n" +
             "An ultra-lightweight offline weather chart for ships on slow satellite " +
-            "internet: wind, pressure, and typhoon data from NOAA, rendered entirely " +
+            "internet: wind, pressure and tropical cyclone data from NOAA (Atlantic and East/Central Pacific; West Pacific typhoons coming), rendered entirely " +
             "on-device from a small compressed file, no map tiles or images downloaded.\n\n" +
             "By Trozovka\nhttps://github.com/Trozovka"
         AlertDialog.Builder(this)
