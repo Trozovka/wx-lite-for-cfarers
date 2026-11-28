@@ -7,7 +7,7 @@ import kotlin.math.sqrt
 /** A low-pressure center's current position and the bearing it's heading
  * toward, based on where the matching low is found at the next cached
  * forecast hour. */
-data class TrackedLow(val lat: Double, val lon: Double, val bearingDeg: Double)
+data class TrackedLow(val lat: Double, val lon: Double, val bearingDeg: Double, val speedKnots: Double? = null)
 
 /**
  * Matches each low-pressure center at one forecast hour to its likely
@@ -23,6 +23,7 @@ object LowPressureTracker {
         fromLows: List<Pair<Double, Double>>,
         toLows: List<Pair<Double, Double>>,
         maxDistanceDeg: Double = 15.0,
+        hoursBetween: Double? = null,
     ): List<TrackedLow> {
         if (toLows.isEmpty()) return emptyList()
 
@@ -31,7 +32,15 @@ object LowPressureTracker {
             val nearest = toLows.minByOrNull { (tLat, tLon) -> distanceDeg(fLat, fLon, tLat, tLon) } ?: continue
             val (nLat, nLon) = nearest
             if (distanceDeg(fLat, fLon, nLat, nLon) <= maxDistanceDeg) {
-                result.add(TrackedLow(fLat, fLon, bearingDeg(fLat, fLon, nLat, nLon)))
+                // Speed of the low in knots (nautical miles per hour): 1 degree of latitude = 60 nm,
+                // longitude shortened by cos(latitude). Only when the time step is known.
+                val speed = hoursBetween?.takeIf { it > 0 }?.let { h ->
+                    val avgLatRad = Math.toRadians((fLat + nLat) / 2.0)
+                    val dxNm = (nLon - fLon) * cos(avgLatRad) * 60.0
+                    val dyNm = (nLat - fLat) * 60.0
+                    sqrt(dxNm * dxNm + dyNm * dyNm) / h
+                }
+                result.add(TrackedLow(fLat, fLon, bearingDeg(fLat, fLon, nLat, nLon), speed))
             }
         }
         return result

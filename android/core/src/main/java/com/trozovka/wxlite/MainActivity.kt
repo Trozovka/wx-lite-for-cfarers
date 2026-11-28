@@ -83,6 +83,7 @@ class MainActivity : Activity() {
         mapView = MapCanvasView(this)
         root.addView(mapView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         mapView.onViewportChanged = { updateCrosshairLabel() }
+        mapView.nightMode = getSharedPreferences("wx_prefs", MODE_PRIVATE).getBoolean("chart_night", false)
 
         // Top control panel: opens the passage-plan area screen, syncs,
         // About. Portrait: stacked vertically (was already fine). Landscape:
@@ -293,7 +294,16 @@ class MainActivity : Activity() {
     private fun showSettingsMenu() {
         AlertDialog.Builder(this)
             .setTitle("Settings")
-            .setItems(arrayOf("How to use", "About")) { _, which -> if (which == 0) showHowTo() else showAboutDialog() }
+            .setItems(arrayOf("How to use", if (mapView.nightMode) "Chart: switch to Day (fax, white)" else "Chart: switch to Night (dark)", "About")) { _, which ->
+                when (which) {
+                    0 -> showHowTo()
+                    1 -> {
+                        mapView.nightMode = !mapView.nightMode
+                        getSharedPreferences("wx_prefs", MODE_PRIVATE).edit().putBoolean("chart_night", mapView.nightMode).apply()
+                    }
+                    else -> showAboutDialog()
+                }
+            }
             .show()
     }
 
@@ -307,6 +317,10 @@ class MainActivity : Activity() {
                     "1. Tap Set Passage Area and enter up to 10 points of your route (degrees and minutes).\n" +
                     "2. Tap Sync now while you have internet (even slow ship internet is fine). It downloads a few hundred KB.\n" +
                     "3. Move the map with your finger; the crosshair shows the position. Use Earlier / Later to step through the forecast ($days).\n" +
+                    "Reading the chart: lines = isobars every 4 hPa (labelled 08, 12, 16 = 1008, 1012, 1016). H = high, L = low, with the central pressure underlined. " +
+                    "Wind barbs show where the wind comes FROM: half feather 5 kt, full feather 10 kt, flag 50 kt (only winds of 17 kt / Force 5 and more are shown). " +
+                    "Thick arrow = where a low is heading, with its speed in knots. GALE = 34-47 kt, STORM = 48-63 kt, HURCN/TYPHOON = 64 kt or more near that low. " +
+                    "Weather fronts are not shown (not in this data).\n" +
                     "4. Sync again each day for a fresh forecast.\n\n" +
                     "Cyclones: Atlantic and East/Central Pacific (NHC) for now; West Pacific typhoons are coming.\n" +
                     "This is an aid for planning. Always use official weather reports for safety decisions."
@@ -382,7 +396,8 @@ class MainActivity : Activity() {
             val nextLows = PressureCenters.find(nextFile.pressureGrid())
                 .filter { it.type == CenterType.LOW }
                 .map { nextFile.latLonAt(it.row, it.col) }
-            tracks.addAll(LowPressureTracker.track(currentLows, nextLows))
+            val hour = availableHours[currentHourIndex]
+            tracks.addAll(LowPressureTracker.track(currentLows, nextLows, hoursBetween = (nextHour - hour).toDouble()))
         }
         return tracks
     }
@@ -407,6 +422,7 @@ class MainActivity : Activity() {
         val tilesForHour = repository.cachedFilesForHour(hour)
         mapView.setTiles(tilesForHour.values.toList())
         mapView.setLowPressureTracks(computeLowPressureTracks(tilesForHour))
+        mapView.forecastHour = hour
 
         // Every tile for a given hour shares the same forecast valid time
         // (same run), so any one of them gives the right date/time label.

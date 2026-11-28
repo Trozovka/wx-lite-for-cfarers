@@ -1,5 +1,7 @@
 package com.trozovka.wxlite.map
 
+import kotlin.math.hypot
+import java.util.Locale
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -15,6 +17,7 @@ import com.trozovka.wxlite.chart.Beaufort
 import com.trozovka.wxlite.chart.CenterType
 import com.trozovka.wxlite.chart.Coordinates
 import com.trozovka.wxlite.chart.Isobars
+import com.trozovka.wxlite.chart.PressureCenter
 import com.trozovka.wxlite.chart.PressureCenters
 import com.trozovka.wxlite.chart.Storm
 import com.trozovka.wxlite.chart.Storms
@@ -58,64 +61,70 @@ class MapCanvasView @JvmOverloads constructor(
      * since the label lives in the bottom bar alongside the date/time. */
     var onViewportChanged: (() -> Unit)? = null
 
-    private val backgroundPaint = Paint().apply { color = Color.rgb(28, 43, 51); style = Paint.Style.FILL }
-    private val gridPaint = Paint().apply {
-        color = Color.rgb(55, 71, 79); strokeWidth = 1f; style = Paint.Style.STROKE; isAntiAlias = true
-    }
-    private val gridLabelPaint = Paint().apply {
-        color = Color.rgb(120, 144, 156); textSize = 18f; isAntiAlias = true
-    }
-    private val coastlinePaint = Paint().apply {
-        color = Color.rgb(207, 216, 220); strokeWidth = 2f; style = Paint.Style.STROKE; isAntiAlias = true
-    }
+    // Two chart palettes. Day = weather-fax look (black ink on paper white), the default.
+    // Night = the same symbols, light on a dark chart, for the bridge at night (set in Settings).
+    // Everything is drawn on the phone from the same small file, so neither costs bandwidth.
+    var nightMode: Boolean = false
+        set(value) { field = value; applyPalette(); invalidate() }
+
+    /** Forecast hour of the shown data (+0, +6, ...), for the chart header box. */
+    var forecastHour: Int = 0
+        set(value) { field = value; invalidate() }
+
+    private val backgroundPaint = Paint().apply { style = Paint.Style.FILL }
+    private val gridPaint = Paint().apply { strokeWidth = 1f; style = Paint.Style.STROKE; isAntiAlias = true }
+    private val gridLabelPaint = Paint().apply { textSize = 18f; isAntiAlias = true }
+    private val coastlinePaint = Paint().apply { strokeWidth = 1.6f; style = Paint.Style.STROKE; isAntiAlias = true }
     private val areaPaint = Paint().apply {
-        color = Color.rgb(77, 182, 172); strokeWidth = 1.5f; style = Paint.Style.STROKE; isAntiAlias = true
+        strokeWidth = 2.5f; style = Paint.Style.STROKE; isAntiAlias = true
         pathEffect = android.graphics.DashPathEffect(floatArrayOf(14f, 8f), 0f)
     }
-    private val areaVertexPaint = Paint().apply { color = Color.rgb(77, 182, 172); style = Paint.Style.FILL; isAntiAlias = true }
-    private val areaLabelPaint = Paint().apply {
-        color = Color.WHITE; textSize = 22f; isAntiAlias = true; textAlign = Paint.Align.CENTER
-    }
-    private val windBarbPaint = Paint().apply {
-        color = Color.WHITE; strokeWidth = 3f; style = Paint.Style.STROKE; isAntiAlias = true
-    }
-    private val beaufortPaint = Paint().apply {
-        color = Color.WHITE; textSize = 32f; isAntiAlias = true; textAlign = Paint.Align.CENTER
-    }
-    private val isobarPaint = Paint().apply {
-        color = Color.rgb(176, 190, 197); strokeWidth = 2f; style = Paint.Style.STROKE; isAntiAlias = true
-    }
-    private val isobarLabelPaint = Paint().apply {
-        color = Color.rgb(176, 190, 197); textSize = 20f; isAntiAlias = true; textAlign = Paint.Align.CENTER
-    }
-    private val centerLabelPaint = Paint().apply {
-        color = Color.WHITE; textSize = 50f; isAntiAlias = true; textAlign = Paint.Align.CENTER
-    }
-    private val centerValuePaint = Paint().apply {
-        color = Color.WHITE; textSize = 28f; isAntiAlias = true; textAlign = Paint.Align.CENTER
-    }
-    private val stormPaint = Paint().apply {
-        color = Color.rgb(244, 81, 30); strokeWidth = 4f; style = Paint.Style.STROKE; isAntiAlias = true
-    }
-    private val stormLabelPaint = Paint().apply {
-        color = Color.rgb(244, 81, 30); textSize = 30f; isAntiAlias = true; textAlign = Paint.Align.CENTER
-    }
-    private val crosshairPaint = Paint().apply {
-        color = Color.WHITE; strokeWidth = 2f; style = Paint.Style.STROKE; isAntiAlias = true
-    }
-    private val lowTrackLinePaint = Paint().apply {
-        color = Color.rgb(244, 81, 30); strokeWidth = 5f; style = Paint.Style.STROKE; isAntiAlias = true
-    }
-    private val lowTrackHeadPaint = Paint().apply {
-        color = Color.rgb(244, 81, 30); style = Paint.Style.FILL; isAntiAlias = true
+    private val areaVertexPaint = Paint().apply { style = Paint.Style.FILL; isAntiAlias = true }
+    private val areaLabelPaint = Paint().apply { textSize = 24f; isAntiAlias = true; textAlign = Paint.Align.CENTER; isFakeBoldText = true }
+    private val windBarbPaint = Paint().apply { strokeWidth = 3f; style = Paint.Style.STROKE; isAntiAlias = true; strokeCap = Paint.Cap.ROUND }
+    private val windFlagPaint = Paint().apply { style = Paint.Style.FILL; isAntiAlias = true }
+    private val isobarPaint = Paint().apply { strokeWidth = 3.2f; style = Paint.Style.STROKE; isAntiAlias = true; strokeCap = Paint.Cap.ROUND }
+    private val isobarLabelPaint = Paint().apply { textSize = 28f; isAntiAlias = true; textAlign = Paint.Align.CENTER; isFakeBoldText = true }
+    private val haloPaint = Paint().apply { textSize = 28f; isAntiAlias = true; textAlign = Paint.Align.CENTER; isFakeBoldText = true; style = Paint.Style.STROKE; strokeWidth = 8f }
+    private val centerLabelPaint = Paint().apply { textSize = 76f; isAntiAlias = true; textAlign = Paint.Align.CENTER; isFakeBoldText = true }
+    private val centerValuePaint = Paint().apply { textSize = 34f; isAntiAlias = true; textAlign = Paint.Align.CENTER; isFakeBoldText = true }
+    private val centerMarkPaint = Paint().apply { strokeWidth = 4f; style = Paint.Style.STROKE; isAntiAlias = true }
+    private val warningBoxPaint = Paint().apply { strokeWidth = 3f; style = Paint.Style.STROKE; isAntiAlias = true }
+    private val warningFillPaint = Paint().apply { style = Paint.Style.FILL }
+    private val warningTextPaint = Paint().apply { textSize = 30f; isAntiAlias = true; isFakeBoldText = true; textAlign = Paint.Align.CENTER }
+    private val headerTextPaint = Paint().apply { textSize = 24f; isAntiAlias = true; isFakeBoldText = true; typeface = android.graphics.Typeface.MONOSPACE }
+    private val stormPaint = Paint().apply { strokeWidth = 4f; style = Paint.Style.STROKE; isAntiAlias = true }
+    private val stormLabelPaint = Paint().apply { textSize = 30f; isAntiAlias = true; textAlign = Paint.Align.CENTER; isFakeBoldText = true }
+    private val crosshairPaint = Paint().apply { strokeWidth = 2f; style = Paint.Style.STROKE; isAntiAlias = true }
+    private val lowTrackLinePaint = Paint().apply { strokeWidth = 6f; style = Paint.Style.STROKE; isAntiAlias = true; strokeCap = Paint.Cap.ROUND }
+    private val lowTrackHeadPaint = Paint().apply { style = Paint.Style.FILL; isAntiAlias = true }
+    private val lowSpeedPaint = Paint().apply { textSize = 28f; isAntiAlias = true; isFakeBoldText = true; textAlign = Paint.Align.CENTER }
+
+    private fun applyPalette() {
+        val paper = if (nightMode) Color.rgb(28, 43, 51) else Color.rgb(250, 249, 244)
+        val ink = if (nightMode) Color.rgb(236, 239, 241) else Color.rgb(17, 17, 17)
+        val softInk = if (nightMode) Color.rgb(176, 190, 197) else Color.rgb(70, 70, 70)
+        val accent = if (nightMode) Color.rgb(244, 81, 30) else Color.rgb(200, 40, 20)
+        val route = if (nightMode) Color.rgb(77, 182, 172) else Color.rgb(0, 105, 92)
+        backgroundPaint.color = paper
+        gridPaint.color = if (nightMode) Color.rgb(55, 71, 79) else Color.rgb(205, 205, 196)
+        gridLabelPaint.color = if (nightMode) Color.rgb(120, 144, 156) else Color.rgb(120, 120, 110)
+        coastlinePaint.color = softInk
+        areaPaint.color = route; areaVertexPaint.color = route; areaLabelPaint.color = route
+        windBarbPaint.color = ink; windFlagPaint.color = ink
+        isobarPaint.color = ink; isobarLabelPaint.color = ink; haloPaint.color = paper
+        centerLabelPaint.color = ink; centerValuePaint.color = ink; centerMarkPaint.color = ink
+        warningBoxPaint.color = accent; warningTextPaint.color = accent; warningFillPaint.color = paper
+        headerTextPaint.color = ink
+        stormPaint.color = accent; stormLabelPaint.color = accent
+        crosshairPaint.color = if (nightMode) Color.WHITE else Color.rgb(0, 105, 92)
+        lowTrackLinePaint.color = ink; lowTrackHeadPaint.color = ink; lowSpeedPaint.color = ink
     }
 
-    // Barbs were reported as "almost invisible" on a real device -- ~65%
-    // longer than the original 36px, and the Beaufort label is now placed
-    // beside the shaft (perpendicular offset) instead of directly below
-    // it, so the two no longer visually merge into e.g. "F4/".
-    private val windBarbLengthPx = 60f
-    private val beaufortLabelOffsetPx = 40f
+    init { applyPalette() }
+
+    // Standard fax-chart wind barb: shaft points to where the wind comes FROM.
+    private val windBarbLengthPx = 56f
 
     // Minimum on-screen spacing between wind barbs/Beaufort labels, in
     // pixels -- the stride actually used is derived from this and the
@@ -227,6 +236,7 @@ class MapCanvasView @JvmOverloads constructor(
         drawLowPressureTracks(canvas)
         drawWind(canvas)
         drawStorms(canvas)
+        drawHeader(canvas)
         drawCrosshair(canvas)
     }
 
@@ -321,82 +331,135 @@ class MapCanvasView @JvmOverloads constructor(
     }
 
     private fun drawPressure(canvas: Canvas) {
-        for (file in tiles) {
-            drawIsobars(canvas, file)
-            drawPressureCenters(canvas, file)
-        }
+        for (file in tiles) drawIsobars(canvas, file)
+        // Centers and warnings after every tile's isobars, so no line is drawn over a label.
+        for (file in tiles) drawPressureCenters(canvas, file)
     }
 
     private fun drawIsobars(canvas: Canvas, file: WxlFile) {
         if (file.nLat < 2 || file.nLon < 2) return
         val segments = Isobars.generate(file.pressureGrid(), intervalHpa = 4.0)
-
         for (seg in segments) {
             val (x1, y1) = tileGridToScreen(file, seg.p1.row, seg.p1.col)
             val (x2, y2) = tileGridToScreen(file, seg.p2.row, seg.p2.col)
             canvas.drawLine(x1, y1, x2, y2, isobarPaint)
         }
-
-        // Label every second contour (every 8 hPa, not every 4) at one
-        // representative segment's midpoint, rather than repeating the
-        // value along the whole line -- keeps the value readable without
-        // the clutter of stamping it on every segment.
-        val byLevel = segments.groupBy { it.levelHpa }
-        for ((level, segsForLevel) in byLevel) {
-            if (Math.round(level / 4.0) % 2 != 0L) continue
-            val anchor = segsForLevel[segsForLevel.size / 2]
-            val midRow = (anchor.p1.row + anchor.p2.row) / 2.0
-            val midCol = (anchor.p1.col + anchor.p2.col) / 2.0
-            val (lx, ly) = tileGridToScreen(file, midRow, midCol)
-            canvas.drawText(level.toInt().toString(), lx, ly, isobarLabelPaint)
+        // Fax-style labels: last two digits (1012 -> "12"), repeated along each isobar but kept
+        // at least ~260 px apart on screen, with a paper-coloured halo so the line never hides them.
+        val minGap = 260f
+        for ((level, segsForLevel) in segments.groupBy { it.levelHpa }) {
+            val text = String.format(Locale.US, "%02d", Math.round(level).toInt() % 100)
+            val placed = mutableListOf<Pair<Float, Float>>()
+            for (seg in segsForLevel) {
+                val (lx, ly) = tileGridToScreen(file, (seg.p1.row + seg.p2.row) / 2.0, (seg.p1.col + seg.p2.col) / 2.0)
+                if (lx < 40f || ly < 60f || lx > width - 40f || ly > height - 20f) continue
+                if (placed.any { (px, py) -> hypot(px - lx, py - ly) < minGap }) continue
+                placed += lx to ly
+                val baseline = ly + isobarLabelPaint.textSize * 0.35f
+                canvas.drawText(text, lx, baseline, haloPaint)
+                canvas.drawText(text, lx, baseline, isobarLabelPaint)
+            }
         }
     }
 
     private fun drawPressureCenters(canvas: Canvas, file: WxlFile) {
-        if (file.nLat < 2 || file.nLon < 2) return
-        val centers = PressureCenters.find(file.pressureGrid())
-        for (center in centers) {
+        if (file.nLat < 3 || file.nLon < 3) return
+        val grid = file.pressureGrid()
+        for (center in PressureCenters.find(grid)) {
+            // A maximum/minimum on the tile's own edge is usually just where the tile is cut, not a real centre.
+            if (center.row == 0 || center.col == 0 || center.row == file.nLat - 1 || center.col == file.nLon - 1) continue
             val (x, y) = tileGridToScreen(file, center.row.toDouble(), center.col.toDouble())
-            val label = if (center.type == CenterType.HIGH) "H" else "L"
-            canvas.drawText(label, x, y, centerLabelPaint)
-            canvas.drawText(
-                center.valueHpa.toInt().toString(),
-                x,
-                y + centerLabelPaint.textSize * 0.8f,
-                centerValuePaint,
-            )
+            if (x < -80f || y < -80f || x > width + 80f || y > height + 80f) continue
+            val isHigh = center.type == CenterType.HIGH
+            // X at the exact centre, the big letter above it, central pressure underlined below (fax convention).
+            val m = 9f
+            canvas.drawLine(x - m, y - m, x + m, y + m, centerMarkPaint)
+            canvas.drawLine(x - m, y + m, x + m, y - m, centerMarkPaint)
+            canvas.drawText(if (isHigh) "H" else "L", x, y - 18f, centerLabelPaint)
+            val value = Math.round(center.valueHpa).toString()
+            val vy = y + 46f
+            canvas.drawText(value, x, vy, centerValuePaint)
+            val half = centerValuePaint.measureText(value) / 2f
+            canvas.drawLine(x - half, vy + 6f, x + half, vy + 6f, centerMarkPaint)
+            if (!isHigh) drawWarningForLow(canvas, file, center, x, y)
         }
     }
 
-    /** Red arrow from each tracked low's current position, pointing toward
-     * where it's headed at the next cached forecast hour -- offset a
-     * little from the low's own position so it doesn't sit on top of the
-     * "L" label, and starting away from center like the wind barbs do. */
+    /** GALE / STORM / HURCN (TYPHOON in the West Pacific) box next to a low, from the strongest
+     * wind within about 6 degrees of its centre in the same file (Beaufort 8 / 10 / 12 limits in knots). */
+    private fun drawWarningForLow(canvas: Canvas, file: WxlFile, center: PressureCenter, x: Float, y: Float) {
+        val spacing = (file.latMax - file.latMin) / (file.nLat - 1)
+        val radius = (6.0 / spacing).toInt().coerceAtLeast(1)
+        var maxKt = 0.0
+        for (r in (center.row - radius).coerceAtLeast(0)..(center.row + radius).coerceAtMost(file.nLat - 1)) {
+            for (c in (center.col - radius).coerceAtLeast(0)..(center.col + radius).coerceAtMost(file.nLon - 1)) {
+                val p = file.pointAt(r, c)
+                maxKt = maxOf(maxKt, hypot(p.windU.toDouble(), p.windV.toDouble()) * 1.943844)
+            }
+        }
+        val (_, lon) = file.latLonAt(center.row, center.col)
+        val label = when {
+            maxKt >= 64 -> if (lon in 100.0..180.0) "TYPHOON" else "HURCN"
+            maxKt >= 48 -> "STORM"
+            maxKt >= 34 -> "GALE"
+            else -> return
+        }
+        val w = warningTextPaint.measureText(label) + 24f
+        val left = x + 34f; val top = y - 98f
+        val box = android.graphics.RectF(left, top, left + w, top + 42f)
+        canvas.drawRect(box, warningFillPaint)
+        canvas.drawRect(box, warningBoxPaint)
+        canvas.drawText(label, box.centerX(), box.bottom - 10f, warningTextPaint)
+    }
+
+    /** Fax-style header box in the top-left corner of the chart: what this chart is and when it is valid. */
+    private fun drawHeader(canvas: Canvas) {
+        val file = tiles.firstOrNull() ?: return
+        val valid = java.text.SimpleDateFormat("HH'Z' dd MMM yyyy", Locale.US).apply {
+            timeZone = java.util.TimeZone.getTimeZone("UTC")
+        }.format(java.util.Date(file.validTimeSeconds * 1000))
+        val lines = listOf("SURFACE FORECAST", "VALID $valid", "(+${forecastHour}H)  GFS/NOAA")
+        val pad = 12f
+        val lineH = headerTextPaint.textSize + 6f
+        val w = lines.maxOf { headerTextPaint.measureText(it) } + pad * 2
+        val box = android.graphics.RectF(60f, 30f, 60f + w, 30f + lineH * lines.size + pad)
+        canvas.drawRect(box, warningFillPaint)
+        canvas.drawRect(box, centerMarkPaint)
+        lines.forEachIndexed { i, t -> canvas.drawText(t, box.left + pad, box.top + pad + lineH * (i + 1) - 8f, headerTextPaint) }
+    }
+
+    /** Thick arrow from each low toward where it is heading at the next forecast hour, with its speed in knots. */
     private fun drawLowPressureTracks(canvas: Canvas) {
         for (track in lowPressureTracks) {
             val (cx, cy) = screenOf(track.lat, track.lon)
             val bearingRad = Math.toRadians(track.bearingDeg)
             val dx = sin(bearingRad).toFloat()
             val dy = -cos(bearingRad).toFloat()
-
-            val startOffset = 55f
-            val length = 75f
+            val startOffset = 60f
+            val length = 90f
             val startX = cx + dx * startOffset
             val startY = cy + dy * startOffset
             val tipX = cx + dx * (startOffset + length)
             val tipY = cy + dy * (startOffset + length)
             canvas.drawLine(startX, startY, tipX, tipY, lowTrackLinePaint)
-
             val perpDx = -dy
             val perpDy = dx
-            val headLen = 18f
-            val headWidth = 11f
+            val headLen = 24f
+            val headWidth = 14f
             val path = Path()
-            path.moveTo(tipX, tipY)
+            path.moveTo(tipX + dx * 6f, tipY + dy * 6f)
             path.lineTo(tipX - dx * headLen + perpDx * headWidth, tipY - dy * headLen + perpDy * headWidth)
             path.lineTo(tipX - dx * headLen - perpDx * headWidth, tipY - dy * headLen - perpDy * headWidth)
             path.close()
             canvas.drawPath(path, lowTrackHeadPaint)
+            track.speedKnots?.let { kt ->
+                val t = "${Math.round(kt)} KT"
+                val lx = tipX + dx * 34f + perpDx * 6f
+                val ly = tipY + dy * 34f + 10f
+                canvas.drawText(t, lx, ly, haloPaint.apply { textSize = lowSpeedPaint.textSize })
+                canvas.drawText(t, lx, ly, lowSpeedPaint)
+                haloPaint.textSize = isobarLabelPaint.textSize
+            }
         }
     }
 
@@ -438,7 +501,7 @@ class MapCanvasView @JvmOverloads constructor(
                 // adding passage-planning-relevant information.
                 if (Beaufort.isSignificant(force)) {
                     val (sx, sy) = tileGridToScreen(file, row.toDouble(), col.toDouble())
-                    drawSingleBarb(canvas, sx, sy, barb, "F$force")
+                    drawSingleBarb(canvas, sx, sy, barb)
                 }
                 col += stride
             }
@@ -457,82 +520,63 @@ class MapCanvasView @JvmOverloads constructor(
         return rawStride.toInt().coerceAtLeast(1)
     }
 
-    private fun drawSingleBarb(canvas: Canvas, cx: Float, cy: Float, barb: WindBarbSymbol, forceLabel: String) {
+    private fun drawSingleBarb(canvas: Canvas, cx: Float, cy: Float, barb: WindBarbSymbol) {
         if (barb.isCalm) {
-            canvas.drawCircle(cx, cy, 5f, windBarbPaint)
-            canvas.drawText(forceLabel, cx, cy + beaufortPaint.textSize + 14f, beaufortPaint)
+            canvas.drawCircle(cx, cy, 6f, windBarbPaint)
             return
         }
-
+        // Station dot + shaft towards where the wind comes from; feathers on the far end
+        // (pennant 50 kt, full feather 10 kt, half feather 5 kt), as on WMO fax charts.
+        canvas.drawCircle(cx, cy, 3.5f, windFlagPaint)
         val bearingRad = Math.toRadians(barb.fromDirectionDeg)
         val dx = sin(bearingRad).toFloat()
         val dy = -cos(bearingRad).toFloat()
-
         val tipX = cx + dx * windBarbLengthPx
         val tipY = cy + dy * windBarbLengthPx
         canvas.drawLine(cx, cy, tipX, tipY, windBarbPaint)
-
         val perpDx = -dy
         val perpDy = dx
-
-        // Beaufort label sits beside the shaft (perpendicular offset), not
-        // below the center point -- on a real device the two previously
-        // merged into unreadable text like "F4/" for barbs pointing
-        // downward, since the label sat directly on the shaft's own line.
-        canvas.drawText(
-            forceLabel,
-            cx + perpDx * beaufortLabelOffsetPx,
-            cy + perpDy * beaufortLabelOffsetPx,
-            beaufortPaint,
-        )
-
+        val feather = 20f
+        val step = 9f
         var offset = 0f
-        val step = 7f
-
         repeat(barb.pennants) {
-            val baseX = tipX - dx * offset
-            val baseY = tipY - dy * offset
-            val farX = baseX - dx * step + perpDx * step
-            val farY = baseY - dy * step + perpDy * step
+            val bx = tipX - dx * offset
+            val by = tipY - dy * offset
             val path = Path()
-            path.moveTo(baseX, baseY)
-            path.lineTo(farX, farY)
-            path.lineTo(baseX - dx * step, baseY - dy * step)
+            path.moveTo(bx, by)
+            path.lineTo(bx + perpDx * feather - dx * step * 0.5f, by + perpDy * feather - dy * step * 0.5f)
+            path.lineTo(bx - dx * step, by - dy * step)
             path.close()
-            canvas.drawPath(path, windBarbPaint)
-            offset += step
+            canvas.drawPath(path, windFlagPaint)
+            offset += step + 2f
         }
         repeat(barb.fullBarbs) {
-            val baseX = tipX - dx * offset
-            val baseY = tipY - dy * offset
-            canvas.drawLine(baseX, baseY, baseX + perpDx * step, baseY + perpDy * step, windBarbPaint)
-            offset += step * 0.7f
+            val bx = tipX - dx * offset
+            val by = tipY - dy * offset
+            canvas.drawLine(bx, by, bx + perpDx * feather + dx * 5f, by + perpDy * feather + dy * 5f, windBarbPaint)
+            offset += step
         }
         repeat(barb.halfBarbs) {
-            val baseX = tipX - dx * offset
-            val baseY = tipY - dy * offset
-            canvas.drawLine(baseX, baseY, baseX + perpDx * step * 0.5f, baseY + perpDy * step * 0.5f, windBarbPaint)
-            offset += step * 0.7f
+            if (offset == 0f) offset = step  // a lone half feather sits a little in from the end, by convention
+            val bx = tipX - dx * offset
+            val by = tipY - dy * offset
+            canvas.drawLine(bx, by, bx + perpDx * feather * 0.55f + dx * 3f, by + perpDy * feather * 0.55f + dy * 3f, windBarbPaint)
+            offset += step
         }
     }
 
     private fun drawStorms(canvas: Canvas) {
-        // No bounds filter here (unlike the old tile-scoped chart) — the
-        // map is a free-pan world view, so every known storm is a
-        // candidate; Storms.withinBounds still does the actual pure
-        // filtering logic, just against the whole world.
         val visible = Storms.withinBounds(storms, latMin = -90.0, latMax = 90.0, lonMin = -180.0, lonMax = 180.0)
         for (storm in visible) {
             val (x, y) = screenOf(storm.lat, storm.lon)
-
-            val r = 20f
+            // Tropical cyclone symbol: ring with two curved arms (northern-hemisphere style), name below.
+            val r = 16f
             canvas.drawCircle(x, y, r, stormPaint)
-            canvas.drawLine(x - r * 1.6f, y, x - r, y, stormPaint)
-            canvas.drawLine(x + r, y, x + r * 1.6f, y, stormPaint)
-            canvas.drawLine(x, y - r * 1.6f, x, y - r, stormPaint)
-            canvas.drawLine(x, y + r, x, y + r * 1.6f, stormPaint)
-
-            canvas.drawText(storm.name, x, y + r * 2.2f, stormLabelPaint)
+            val arm = android.graphics.RectF(x - r * 2.2f, y - r * 2.2f, x + r * 2.2f, y + r * 2.2f)
+            canvas.drawArc(arm, 200f, 70f, false, stormPaint)
+            canvas.drawArc(arm, 20f, 70f, false, stormPaint)
+            val label = storm.pressureHpa?.let { "${storm.name} ${it}" } ?: storm.name
+            canvas.drawText(label, x, y + r * 3.4f, stormLabelPaint)
         }
     }
 
