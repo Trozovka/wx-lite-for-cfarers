@@ -154,6 +154,8 @@ class MainActivity : Activity() {
             addView(header, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             addView(topPanel, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }
+        // Tell the map how much of its top is covered by the panel, so its labels sit below it.
+        topBlock.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ -> mapView.topInsetPx = v.height.toFloat() }
         root.addView(
             topBlock,
             FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT).apply {
@@ -241,7 +243,10 @@ class MainActivity : Activity() {
      * -- if point #1's row was left blank but #2 onward are filled, the
      * area is still valid and should still recenter, on #2. */
     private fun recenterOnFirstAreaPoint() {
-        areaStore.get().filterNotNull().firstOrNull()?.let { mapView.centerOn(it.lat, it.lon) }
+        // Open at the first waypoint inside the weather coverage (60 S to 60 N); a route that starts
+        // further north (e.g. Murmansk) would otherwise open on an empty part of the chart.
+        val points = areaStore.get().filterNotNull()
+        (points.firstOrNull { it.lat in -60.0..60.0 } ?: points.firstOrNull())?.let { mapView.centerOn(it.lat, it.lon) }
     }
 
     private fun updateCrosshairLabel() {
@@ -308,42 +313,54 @@ class MainActivity : Activity() {
     }
 
     private fun showHowTo() {
-        val days = if (intent.getStringExtra(EXTRA_TIER) == "PAID") "10 days" else "1 day (Pro: 10 days)"
+        val days = if (intent.getStringExtra(EXTRA_TIER) == "PAID") "10 days" else "1 day; Pro gives 10 days"
+        val text = """
+WHAT IT IS
+A weather chart for your voyage that works on very slow ship internet. One small download (a few hundred KB) gives wind, pressure and tropical cyclones, then it works offline.
+
+SET UP (once per voyage)
+1. Tap SET PASSAGE AREA. Enter up to 10 waypoints of your route in degrees and minutes. Tap N/S and E/W to switch hemisphere.
+2. Tap SAVE AND BACK TO MAIN. The chart opens at your first waypoint inside the weather coverage.
+3. Tap SYNC NOW while you have any internet. Only the areas your waypoints touch are downloaded.
+
+EVERY DAY
+- Sync again for a fresh forecast (new data about every 6 hours).
+- < EARLIER and LATER > step through the forecast ($days).
+- Move the chart with one finger, zoom with two. The crosshair position is shown at the bottom.
+
+READING THE CHART (like a weather fax)
+- Lines = isobars every 4 hPa. Labels give the last two digits: 08 = 1008, 12 = 1012.
+- H = high, L = low. X marks the centre, the underlined number is the central pressure.
+- Wind barbs: the line points to where the wind comes FROM. Half feather 5 kt, full feather 10 kt, flag 50 kt. Only Force 5 (17 kt) and above are drawn.
+- Thick arrow from an L = where the low is heading, with its speed in knots.
+- L with a small arrow at the 60 N or 60 S edge = a deep low whose centre is beyond the data limit.
+- GALE 34-47 kt, STORM 48-63 kt, HURCN or TYPHOON 64 kt and more = strongest wind near that low.
+- Ring with two arms = tropical cyclone (Atlantic and East/Central Pacific for now; West Pacific coming).
+- Box at the top left = valid time (UTC) and forecast step.
+- Not shown: weather fronts and waves (not in this data).
+
+DAY AND NIGHT
+Settings > Chart: Day (white, like a fax) or Night (dark, easy on the eyes on the bridge at night).
+
+GOOD TO KNOW
+- Coverage 60 S to 60 N. Waypoints further north or south are kept, but there is no weather data there.
+- Data: NOAA GFS model and NHC. This is a planning aid. Always use official forecasts and warnings (NAVTEX, SafetyNET) for safety decisions.
+""".trimIndent()
         AlertDialog.Builder(this)
             .setTitle("How to use")
-            .setMessage(
-                "What it is: a weather chart for your voyage that works offline. It downloads one small file, " +
-                    "then shows wind, highs and lows with isobars, and tropical cyclones without internet.\n\n" +
-                    "1. Tap Set Passage Area and enter up to 10 points of your route (degrees and minutes).\n" +
-                    "2. Tap Sync now while you have internet (even slow ship internet is fine). It downloads a few hundred KB.\n" +
-                    "3. Move the map with your finger; the crosshair shows the position. Use Earlier / Later to step through the forecast ($days).\n" +
-                    "Reading the chart: lines = isobars every 4 hPa (labelled 08, 12, 16 = 1008, 1012, 1016). H = high, L = low, with the central pressure underlined. " +
-                    "Wind barbs show where the wind comes FROM: half feather 5 kt, full feather 10 kt, flag 50 kt (only winds of 17 kt / Force 5 and more are shown). " +
-                    "Thick arrow = where a low is heading, with its speed in knots. GALE = 34-47 kt, STORM = 48-63 kt, HURCN/TYPHOON = 64 kt or more near that low. " +
-                    "Weather fronts are not shown (not in this data).\n" +
-                    "4. Sync again each day for a fresh forecast.\n\n" +
-                    "Cyclones: Atlantic and East/Central Pacific (NHC) for now; West Pacific typhoons are coming.\n" +
-                    "This is an aid for planning. Always use official weather reports for safety decisions."
-            )
+            .setMessage(text)
             .setPositiveButton("Close", null)
             .show()
     }
 
     private fun showAboutDialog() {
-        val tierLabel = when (intent.getStringExtra(EXTRA_TIER)) {
-            "PAID" -> "Pro — 10-day forecast"
-            else -> "Free — 1-day forecast"
-        }
-        val versionName = try {
-            packageManager.getPackageInfo(packageName, 0).versionName
-        } catch (e: Exception) {
-            "unknown"
-        }
-        val message = "Trozovka WX $tierLabel — v$versionName\n\n" +
-            "An ultra-lightweight offline weather chart for ships on slow satellite " +
-            "internet: wind, pressure and tropical cyclone data from NOAA (Atlantic and East/Central Pacific; West Pacific typhoons coming), rendered entirely " +
-            "on-device from a small compressed file, no map tiles or images downloaded.\n\n" +
-            "By Trozovka\nhttps://github.com/Trozovka"
+        val tierLabel = if (intent.getStringExtra(EXTRA_TIER) == "PAID") "Pro (10-day forecast)" else "Free (1-day forecast)"
+        val versionName = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "?"
+        val message = "${applicationInfo.loadLabel(packageManager)} v$versionName\n$tierLabel\n\n" +
+            "Offline marine weather chart for ships on slow satellite internet. Wind, pressure and tropical cyclones " +
+            "from NOAA (GFS model and NHC), drawn on your phone from one small file: no map pictures are downloaded.\n\n" +
+            "Made by a Master Mariner for seafarers.\nDeveloper: John Winsome Munar (Trozovka)\ngithub.com/Trozovka\n\n" +
+            "Planning aid only. Not a replacement for official forecasts or warnings."
         AlertDialog.Builder(this)
             .setTitle("About")
             .setMessage(message)

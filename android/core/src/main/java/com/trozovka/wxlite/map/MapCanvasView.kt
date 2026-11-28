@@ -67,6 +67,10 @@ class MapCanvasView @JvmOverloads constructor(
     var nightMode: Boolean = false
         set(value) { field = value; applyPalette(); invalidate() }
 
+    /** Height of the control panel drawn over the top of the map, so labels go below it. */
+    var topInsetPx: Float = 0f
+        set(value) { field = value; invalidate() }
+
     /** Forecast hour of the shown data (+0, +6, ...), for the chart header box. */
     var forecastHour: Int = 0
         set(value) { field = value; invalidate() }
@@ -268,24 +272,31 @@ class MapCanvasView @JvmOverloads constructor(
         // insurance against ever drawing thousands of lines.
         if (visibleLonMax - visibleLonMin > 400 || visibleLatMax - visibleLatMin > 200) return
 
-        var lat = Coordinates.floorDegree(visibleLatMin)
+        // Grid spacing follows the zoom (1, 2, 5 or 10 degrees) so it never turns into a grey mesh.
+        val step = when {
+            transform.scale >= 60.0 -> 1
+            transform.scale >= 25.0 -> 2
+            transform.scale >= 10.0 -> 5
+            else -> 10
+        }
+        var lat = Math.floorDiv(Coordinates.floorDegree(visibleLatMin), step) * step
         val latTop = Coordinates.ceilDegree(visibleLatMax)
         while (lat <= latTop) {
             val (x1, y1) = screenOf(lat.toDouble(), visibleLonMin)
             val (x2, y2) = screenOf(lat.toDouble(), visibleLonMax)
             canvas.drawLine(x1, y1, x2, y2, gridPaint)
             canvas.drawText("$lat°", 4f, y1 - 4f, gridLabelPaint)
-            lat++
+            lat += step
         }
 
-        var lon = Coordinates.floorDegree(visibleLonMin)
+        var lon = Math.floorDiv(Coordinates.floorDegree(visibleLonMin), step) * step
         val lonRight = Coordinates.ceilDegree(visibleLonMax)
         while (lon <= lonRight) {
             val (x1, y1) = screenOf(visibleLatMin, lon.toDouble())
             val (x2, y2) = screenOf(visibleLatMax, lon.toDouble())
             canvas.drawLine(x1, y1, x2, y2, gridPaint)
-            canvas.drawText("$lon°", x1 + 4f, 20f, gridLabelPaint)
-            lon++
+            canvas.drawText("$lon°", x1 + 4f, topInsetPx + 20f, gridLabelPaint)
+            lon += step
         }
     }
 
@@ -331,10 +342,14 @@ class MapCanvasView @JvmOverloads constructor(
     }
 
     private fun drawPressure(canvas: Canvas) {
+        placedIsobarLabels.clear()
         for (file in tiles) drawIsobars(canvas, file)
         // Centers and warnings after every tile's isobars, so no line is drawn over a label.
         for (file in tiles) drawPressureCenters(canvas, file)
     }
+
+    // Label positions shared by all tiles, so two tiles never print the same label on top of each other.
+    private val placedIsobarLabels = mutableListOf<Pair<Float, Float>>()
 
     private fun drawIsobars(canvas: Canvas, file: WxlFile) {
         if (file.nLat < 2 || file.nLon < 2) return
@@ -349,12 +364,11 @@ class MapCanvasView @JvmOverloads constructor(
         val minGap = 260f
         for ((level, segsForLevel) in segments.groupBy { it.levelHpa }) {
             val text = String.format(Locale.US, "%02d", Math.round(level).toInt() % 100)
-            val placed = mutableListOf<Pair<Float, Float>>()
             for (seg in segsForLevel) {
                 val (lx, ly) = tileGridToScreen(file, (seg.p1.row + seg.p2.row) / 2.0, (seg.p1.col + seg.p2.col) / 2.0)
                 if (lx < 40f || ly < 60f || lx > width - 40f || ly > height - 20f) continue
-                if (placed.any { (px, py) -> hypot(px - lx, py - ly) < minGap }) continue
-                placed += lx to ly
+                if (placedIsobarLabels.any { (px, py) -> hypot(px - lx, py - ly) < minGap }) continue
+                placedIsobarLabels += lx to ly
                 val baseline = ly + isobarLabelPaint.textSize * 0.35f
                 canvas.drawText(text, lx, baseline, haloPaint)
                 canvas.drawText(text, lx, baseline, isobarLabelPaint)
@@ -382,6 +396,44 @@ class MapCanvasView @JvmOverloads constructor(
             val half = centerValuePaint.measureText(value) / 2f
             canvas.drawLine(x - half, vy + 6f, x + half, vy + 6f, centerMarkPaint)
             if (!isHigh) drawWarningForLow(canvas, file, center, x, y)
+        }
+        drawLowsBeyondCoverage(canvas, file)
+    }
+
+    /** A deep low whose centre lies beyond the data limit (60 N / 60 S) shows only as the lowest
+     * pressure on that edge. Mark it there honestly (centre N/S of 60) instead of hiding it. */
+    private fun drawLowsBeyondCoverage(canvas: Canvas, file: WxlFile) {
+        val edges = buildList {
+            if (file.latMax >= 59.9) add(file.nLat - 1 to "N")
+            if (file.latMin <= -59.9) add(0 to "S")
+        }
+        for ((row, side) in edges) {
+            val inner = if (row == 0) 1 else row - 1
+            for (c in 1 until file.nLon - 1) {
+                val p = file.pointAt(row, c).pressureHpa
+                if (p >= 1000f) continue
+                if (p > file.pointAt(row, c - 1).pressureHpa || p > file.pointAt(row, c + 1).pressureHpa) continue
+                if (p >= file.pointAt(inner, c).pressureHpa) continue  // pressure must still be falling towards the edge
+                val (x, y) = tileGridToScreen(file, row.toDouble(), c.toDouble())
+                if (x < -80f || y < -80f || x > width + 80f || y > height + 80f) continue
+                // "out" = screen direction from the edge towards the real centre (up for N, down for S).
+                val out = if (side == "N") -1f else 1f
+                val arrow = Path().apply {
+                    moveTo(x, y + out * 26f); lineTo(x - 12f, y + out * 4f); lineTo(x + 12f, y + out * 4f); close()
+                }
+                canvas.drawPath(arrow, centerMarkPaint.apply { style = Paint.Style.FILL })
+                centerMarkPaint.style = Paint.Style.STROKE
+                val ly = if (side == "N") y - 34f else y + 84f
+                canvas.drawText("L", x, ly, centerLabelPaint.apply { textSize = 56f })
+                centerLabelPaint.textSize = 76f
+                val note = "${Math.round(p)}  CENTRE $side OF 60$side"
+                val ny = if (side == "N") ly - 60f else ly + 34f
+                canvas.drawText(note, x, ny, haloPaint.apply { textSize = 24f })
+                haloPaint.textSize = isobarLabelPaint.textSize
+                canvas.drawText(note, x, ny, centerValuePaint.apply { textSize = 24f })
+                centerValuePaint.textSize = 34f
+                drawWarningForLow(canvas, file, PressureCenter(row, c, p.toDouble(), CenterType.LOW), x, ly + 58f)
+            }
         }
     }
 
@@ -422,7 +474,8 @@ class MapCanvasView @JvmOverloads constructor(
         val pad = 12f
         val lineH = headerTextPaint.textSize + 6f
         val w = lines.maxOf { headerTextPaint.measureText(it) } + pad * 2
-        val box = android.graphics.RectF(60f, 30f, 60f + w, 30f + lineH * lines.size + pad)
+        val top = topInsetPx + 16f
+        val box = android.graphics.RectF(60f, top, 60f + w, top + lineH * lines.size + pad)
         canvas.drawRect(box, warningFillPaint)
         canvas.drawRect(box, centerMarkPaint)
         lines.forEachIndexed { i, t -> canvas.drawText(t, box.left + pad, box.top + pad + lineH * (i + 1) - 8f, headerTextPaint) }
@@ -618,6 +671,7 @@ class MapCanvasView @JvmOverloads constructor(
     companion object {
         private const val MIN_SCALE = 1.0
         private const val MAX_SCALE = 200.0
-        private const val INITIAL_SCALE = 8.0
+        // ~27 degrees across a phone screen: a regional, readable passage view at first open.
+        private const val INITIAL_SCALE = 40.0
     }
 }

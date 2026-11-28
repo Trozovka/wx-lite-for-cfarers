@@ -67,13 +67,6 @@ class AreaWaypointActivity : Activity() {
         val existing = areaStore.get()
         for (i in 0 until AreaStore.MAX_POINTS) {
             root.addView(buildRow(i + 1, existing.getOrNull(i)))
-            // Thin divider between rows -- a plain View used as a 1px
-            // rule, giving the row-per-point layout a spreadsheet-like
-            // grid feel without pulling in a table-layout dependency.
-            root.addView(
-                android.view.View(this).apply { setBackgroundColor(Color.rgb(84, 110, 122)) },
-                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 2),
-            )
         }
 
         val saveBtn = Button(this).apply {
@@ -90,6 +83,7 @@ class AreaWaypointActivity : Activity() {
 
         val clearAllBtn = Button(this).apply {
             text = "Clear all"
+            backgroundTintList = android.content.res.ColorStateList.valueOf(MUTED_ORANGE)
             setOnClickListener { rows.forEach { clearRow(it) } }
         }
         root.addView(clearAllBtn)
@@ -120,18 +114,34 @@ class AreaWaypointActivity : Activity() {
     }
 
     private fun buildRow(pointNumber: Int, existing: AreaPoint?): LinearLayout {
+        // Each waypoint is its own card (raised dark panel, thin border), so its Clear button
+        // can never be mistaken for the next waypoint's.
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, 16, 0, 16)
+            setPadding(dp(14), dp(8), dp(14), dp(10))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(android.graphics.Color.rgb(46, 60, 67))
+                setStroke(dp(1), android.graphics.Color.rgb(84, 110, 122))
+                cornerRadius = dp(10).toFloat()
+            }
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                .apply { setMargins(0, dp(6), 0, dp(10)) }
         }
 
         val headerRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         headerRow.addView(
-            TextView(this).apply { text = "#$pointNumber"; textSize = 15f },
+            TextView(this).apply { text = "Waypoint $pointNumber"; textSize = 16f; setTypeface(typeface, android.graphics.Typeface.BOLD) },
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f),
         )
-        val clearRowBtn = Button(this).apply { text = "Clear" }
-        headerRow.addView(clearRowBtn)
+        val clearRowBtn = Button(this).apply {
+            text = "\u2715 Clear"
+            isAllCaps = false
+            isSingleLine = true
+            textSize = 14f
+            // Muted orange: same softness as the teal buttons, clearly "remove" but not alarming.
+            backgroundTintList = android.content.res.ColorStateList.valueOf(MUTED_ORANGE)
+        }
+        headerRow.addView(clearRowBtn, LinearLayout.LayoutParams(dp(BUTTON_DP), LinearLayout.LayoutParams.WRAP_CONTENT))
         container.addView(headerRow)
 
         val existingLatDm = existing?.let { Coordinates.decimalToDegMin(it.lat) }
@@ -147,11 +157,13 @@ class AreaWaypointActivity : Activity() {
         autoAdvance(latDeg, latMin, maxLength = 2)
 
         val latRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        latRow.addView(TextView(this).apply { text = "Lat = " })
+        latRow.addView(TextView(this).apply { text = "Lat =" }, LinearLayout.LayoutParams(dp(LABEL_DP), LinearLayout.LayoutParams.WRAP_CONTENT))
         latRow.addView(latDeg)
         latRow.addView(TextView(this).apply { text = "-" })
         latRow.addView(latMin)
-        latRow.addView(latHemi)
+        // Spacer pushes the N/S and E/W buttons to the right edge, in one column with Clear.
+        latRow.addView(android.view.View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        latRow.addView(latHemi, LinearLayout.LayoutParams(dp(BUTTON_DP), LinearLayout.LayoutParams.WRAP_CONTENT))
         container.addView(latRow)
 
         val lonDeg = degreesInput(maxLength = 3, hint = "yyy")
@@ -164,11 +176,13 @@ class AreaWaypointActivity : Activity() {
         autoAdvance(lonDeg, lonMin, maxLength = 3)
 
         val lonRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        lonRow.addView(TextView(this).apply { text = "Lon = " })
+        lonRow.addView(TextView(this).apply { text = "Lon =" }, LinearLayout.LayoutParams(dp(LABEL_DP), LinearLayout.LayoutParams.WRAP_CONTENT))
         lonRow.addView(lonDeg)
         lonRow.addView(TextView(this).apply { text = "-" })
         lonRow.addView(lonMin)
-        lonRow.addView(lonHemi)
+        // Spacer pushes the N/S and E/W buttons to the right edge, in one column with Clear.
+        lonRow.addView(android.view.View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        lonRow.addView(lonHemi, LinearLayout.LayoutParams(dp(BUTTON_DP), LinearLayout.LayoutParams.WRAP_CONTENT))
         container.addView(lonRow)
 
         val waypointRow = WaypointRow(latDeg, latMin, latHemi, lonDeg, lonMin, lonHemi)
@@ -176,6 +190,8 @@ class AreaWaypointActivity : Activity() {
         rows.add(waypointRow)
         return container
     }
+
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
     private fun clearRow(row: WaypointRow) {
         row.latDeg.setText("")
@@ -260,5 +276,11 @@ class AreaWaypointActivity : Activity() {
         areaStore.save(points.toList())
         setResult(RESULT_OK)
         finish()
+    }
+
+    companion object {
+        private const val BUTTON_DP = 88
+        private const val LABEL_DP = 56
+        private val MUTED_ORANGE = android.graphics.Color.rgb(201, 123, 74)
     }
 }
