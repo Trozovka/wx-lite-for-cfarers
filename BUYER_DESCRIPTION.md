@@ -10,4 +10,4 @@ Requires Android 5.0 or newer. Coming soon to Google Play; until then you instal
 
 For coders: open source (MIT), github.com/Trozovka/wx-lite-for-cfarers
 
-Made by Trozovka (John Winsome Munar), Master Mariner.
+Made by John Winsome Munar, Master Mariner.

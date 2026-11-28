@@ -359,7 +359,7 @@ GOOD TO KNOW
         val message = "${applicationInfo.loadLabel(packageManager)} v$versionName\n$tierLabel\n\n" +
             "Offline marine weather chart for ships on slow satellite internet. Wind, pressure and tropical cyclones " +
             "from NOAA (GFS model and NHC), drawn on your phone from one small file: no map pictures are downloaded.\n\n" +
-            "Made by a Master Mariner for seafarers.\nDeveloper: John Winsome Munar (Trozovka)\ngithub.com/Trozovka\n\n" +
+            "Made by a Master Mariner for seafarers.\nDeveloper: John Winsome Munar\n\n" +
             "Planning aid only. Not a replacement for official forecasts or warnings."
         AlertDialog.Builder(this)
             .setTitle("About")
