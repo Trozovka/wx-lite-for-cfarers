@@ -335,7 +335,7 @@ READING THE CHART (like a weather fax)
 - Thick arrow from an L = where the low is heading, with its speed in knots.
 - L with a small arrow at the 60 N or 60 S edge = a deep low whose centre is beyond the data limit.
 - GALE 34-47 kt, STORM 48-63 kt, HURCN or TYPHOON 64 kt and more = strongest wind near that low.
-- Ring with two arms = tropical cyclone (Atlantic and East/Central Pacific for now; West Pacific coming).
+- Ring with two arms = tropical cyclone, worldwide (NHC: Atlantic and East/Central Pacific; JTWC: West Pacific typhoons, Indian Ocean, Southern Hemisphere).
 - Box at the top left = valid time (UTC) and forecast step.
 - Not shown: weather fronts and waves (not in this data).
 

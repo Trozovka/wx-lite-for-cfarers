@@ -622,7 +622,7 @@ class MapCanvasView @JvmOverloads constructor(
         val visible = Storms.withinBounds(storms, latMin = -90.0, latMax = 90.0, lonMin = -180.0, lonMax = 180.0)
         for (storm in visible) {
             val (x, y) = screenOf(storm.lat, storm.lon)
-            // Tropical cyclone symbol: ring with two curved arms (northern-hemisphere style), name below.
+            // Tropical cyclone symbol: ring with two curved arms, name below.
             val r = 16f
             canvas.drawCircle(x, y, r, stormPaint)
             val arm = android.graphics.RectF(x - r * 2.2f, y - r * 2.2f, x + r * 2.2f, y + r * 2.2f)

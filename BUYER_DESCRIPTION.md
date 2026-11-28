@@ -1,7 +1,7 @@
 WX Free for Seafarers
 Offline marine weather for ships on slow, expensive satellite internet. Free, with a 1-day forecast.
 
-Like a weather fax on your phone: wind (force 5 and above), highs and lows with isobars, and tropical cyclone tracks (Atlantic and East/Central Pacific for now; West Pacific typhoons are coming). It downloads one small file when you press Sync now, then works without internet. Mark your passage area with up to 10 waypoints.
+Like a weather fax on your phone: wind (force 5 and above), highs and lows with isobars, and tropical cyclones worldwide (Atlantic, Pacific, Indian Ocean and Southern Hemisphere, from NHC and JTWC). It downloads one small file when you press Sync now, then works without internet. Mark your passage area with up to 10 waypoints.
 
 Need more days? WX Pro for Seafarers has the 10-day forecast.
 

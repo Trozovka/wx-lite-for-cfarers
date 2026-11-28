@@ -3,7 +3,7 @@
 A small, offline marine weather app for ships on slow, expensive satellite internet. Free, with a 1-day forecast.
 
 It works like a weather fax on your phone: wind (Beaufort force 5 and above), highs and lows with isobars,
-and tropical cyclone tracks (Atlantic and East/Central Pacific for now; West Pacific typhoons are coming). It downloads one small data file (a few hundred KB), not heavy map pictures,
+and tropical cyclones worldwide (Atlantic and East/Central Pacific from NHC; West Pacific typhoons, North Indian Ocean and Southern Hemisphere from JTWC). It downloads one small data file (a few hundred KB), not heavy map pictures,
 then works without internet.
 
 Note: this repo keeps its old name `wx-lite-for-cfarers` on purpose. The app downloads its weather data
@@ -24,7 +24,7 @@ internet when you press **Sync now**.
 ## What it does
 
 - 1-day forecast: wind barbs (force 5 and above), highs and lows with central pressure, isobars every 4 hPa,
-  tropical cyclone positions (NHC: Atlantic and East/Central Pacific; West Pacific/JTWC not yet), movement arrows for lows.
+  tropical cyclone positions (NHC: Atlantic and East/Central Pacific; JTWC: West Pacific, North Indian Ocean, Southern Hemisphere), movement arrows for lows.
 - Full-screen map you can move and zoom (no map downloads), 1-degree grid, and a crosshair that shows the
   exact lat/lon under it.
 - Passage-plan area: up to 10 waypoints (degrees and minutes) joined in order, to mark the area of your voyage.
