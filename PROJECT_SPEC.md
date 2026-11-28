@@ -1,6 +1,6 @@
 # GENERAL Freemium — Fork or Build, Open Core (Claude Code Decides)
 
-**Operator name (used as sole author/copyright holder everywhere, both repos):** Trozovka
+**Operator name (used as sole author/copyright holder everywhere, both repos):** John Winsome Munar (GitHub account: Trozovka)
 
 **Keyword convention (RFC 2119):** MUST/MUST NOT = non-negotiable. SHOULD/SHOULD NOT = default, overridable only for a stated reason. MAY = discretion.
 
