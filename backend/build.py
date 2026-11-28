@@ -15,7 +15,7 @@ import sys
 import time
 from datetime import datetime, timezone
 
-from cyclones import fetch_nhc
+from cyclones import fetch_jtwc, fetch_nhc, merge_into_storms_file
 from fetch import fetch
 from pack import pack
 from schedule import forecast_hours, resolution_step
@@ -92,8 +92,17 @@ def build(tile_filter=None, hour_filter=None, output_dir=OUTPUT_DIR):
         fetch_nhc(storms_path)
         manifest["storms_file"] = "storms.json"
     except Exception as e:
-        print(f"WARNING: cyclone fetch failed: {e}", file=sys.stderr)
+        print(f"WARNING: NHC cyclone fetch failed: {e}", file=sys.stderr)
         manifest["storms_file"] = None
+    # West Pacific / Indian Ocean / Southern Hemisphere from JTWC. Best-effort:
+    # a JTWC failure only means those basins are missing this cycle.
+    try:
+        jtwc = fetch_jtwc()
+        merge_into_storms_file(storms_path, jtwc)
+        manifest["storms_file"] = "storms.json"
+        print(f"JTWC: {len(jtwc)} active storm(s)")
+    except Exception as e:
+        print(f"WARNING: JTWC cyclone fetch failed: {e}", file=sys.stderr)
 
     manifest_path = os.path.join(output_dir, "manifest.json")
     with open(manifest_path, "w") as f:
