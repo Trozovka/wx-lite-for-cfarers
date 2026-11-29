@@ -36,7 +36,7 @@ internet when you press **Sync now**.
 1. Download the APK from **[GitHub Releases](https://github.com/Trozovka/wx-lite-for-cfarers/releases)** or
    **[Gumroad](https://trozovka.gumroad.com/l/wx-free-for-seafarers)** (free).
 2. Open it on the phone. Android asks you to allow installs from this source the first time. That is normal,
-   because the app is not on Google Play.
+   because this download is not from Google Play.
 3. Open the app while you have internet and press **Sync now**. After that it works offline.
 
 ## Screenshot
