@@ -9,19 +9,23 @@ then works without internet.
 Note: this repo keeps its old name `wx-lite-for-cfarers` on purpose. The app downloads its weather data
 from `trozovka.github.io/wx-lite-for-cfarers/`, and renaming the repo would cut off every installed copy.
 
-Made by **[Trozovka](https://github.com/Trozovka) (John Winsome Munar)**, Master Mariner.
+Made by **John Winsome Munar**, Master Mariner ([github.com/Trozovka](https://github.com/Trozovka)).
 
 Need more days? **[WX Pro for Seafarers](https://trozovka.gumroad.com/l/wx-pro-for-seafarers)** has the 10-day forecast.
 
 Keywords: marine weather, offline weather, weather fax, GRIB, wind, isobars, hurricane, tropical cyclone, satellite internet, VSAT, Marlink, Android, seafarers, ship.
 
-## Why it exists
+---
+
+## For seafarers
+
+### Why it exists
 
 Ships on satellite internet pay per megabyte and get very little of it. Normal weather apps assume
 fast internet. This app opens fast, shows the last downloaded weather straight away, and only uses the
 internet when you press **Sync now**.
 
-## What it does
+### What it does
 
 - 1-day forecast: wind barbs (force 5 and above), highs and lows with central pressure, isobars every 4 hPa,
   tropical cyclone positions (NHC: Atlantic and East/Central Pacific; JTWC: West Pacific, North Indian Ocean, Southern Hemisphere), movement arrows for lows.
@@ -31,7 +35,7 @@ internet when you press **Sync now**.
 - Earlier/Later buttons to step through forecast hours, with the valid UTC date and time.
 - Works fully offline after a sync. **Clear cache** frees space or forces a fresh download.
 
-## Install (no building needed)
+### Install (no building needed)
 
 1. Download the APK from **[GitHub Releases](https://github.com/Trozovka/wx-lite-for-cfarers/releases)** or
    **[Gumroad](https://trozovka.gumroad.com/l/wx-free-for-seafarers)** (free).
@@ -39,11 +43,11 @@ internet when you press **Sync now**.
    because this download is not from Google Play.
 3. Open the app while you have internet and press **Sync now**. After that it works offline.
 
-## Screenshot
+### Screenshot
 
 _A screenshot of the main chart view belongs here (not yet added)._
 
-## Pro version
+### Pro version
 
 **WX Pro for Seafarers** adds the full 10-day forecast. Price and download:
 [trozovka.gumroad.com/l/wx-pro-for-seafarers](https://trozovka.gumroad.com/l/wx-pro-for-seafarers).
