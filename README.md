@@ -1,5 +1,9 @@
 # WX Free for Seafarers
 
+**Weather chart for your voyage, made for slow ship internet.** One small download, a few hundred KB, brings wind, pressure and tropical storms for your route. After that it works offline and reads like a weather fax.
+
+**Why it matters.** Weather websites do not open on a ship's connection, and a weather fax is not always received. With this the Master sees the next days' weather on his route for the cost of one small email attachment.
+
 A small, offline marine weather app for ships on slow, expensive satellite internet. Free, with a 1-day forecast.
 
 It works like a weather fax on your phone: wind (Beaufort force 5 and above), highs and lows with isobars,
