@@ -146,8 +146,11 @@ class MainActivity : Activity() {
             setTextColor(ON_DARK)
             setPadding(8, 12, 8, 12)
             text = "Weather chart for your voyage, made for slow ship internet.\n" +
-                "1. Set your route.  2. Tap Get the weather once while you have any internet (a few hundred KB).  " +
-                "3. Read wind, pressure and tropical storms offline, like a weather fax.\n" +
+                "One small download, a few hundred KB, brings wind, pressure and tropical storms for your route. " +
+                "After that it works offline and reads like a weather fax.\n" +
+                "Why: weather websites do not open on a ship's connection. This shows the next days' weather on your route " +
+                "for the cost of one small email attachment.\n" +
+                "1. Set your route.  2. Tap Get the weather while you have any internet.  3. Read it offline.\n" +
                 "The gear (top right) has How to use."
         }
         if (!isLandscape) topPanel.addView(introView)
