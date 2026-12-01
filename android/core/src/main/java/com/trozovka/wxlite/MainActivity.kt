@@ -45,6 +45,7 @@ import java.util.Locale
 class MainActivity : Activity() {
     private lateinit var areaStore: AreaStore
     private lateinit var repository: ForecastRepository
+    private lateinit var introView: TextView
     private lateinit var statusView: TextView
     private lateinit var mapView: MapCanvasView
     private lateinit var crosshairLabel: TextView
@@ -114,7 +115,7 @@ class MainActivity : Activity() {
         }
 
         val setAreaBtn = Button(this).apply {
-            text = if (isLandscape) "Area" else "Set Passage Area (10 pts)"
+            text = if (isLandscape) "1. Route" else "1. Set your route (up to 10 waypoints)"
             setOnClickListener {
                 startActivityForResult(Intent(this@MainActivity, AreaWaypointActivity::class.java), REQUEST_SET_AREA)
             }
@@ -126,7 +127,7 @@ class MainActivity : Activity() {
         // a spread-out route can fall in open ocean. Not the whole bounding box:
         // that pulls in tiles the route barely touches.
         val syncBtn = Button(this).apply {
-            text = "Sync now"
+            text = SYNC_LABEL
             setOnClickListener {
                 val tileIds = tileIdsToSync()
                 if (tileIds.isEmpty()) {
@@ -137,6 +138,19 @@ class MainActivity : Activity() {
             }
         }
         topPanel.addView(syncBtn)
+
+        // First thing a new user reads: what the app is and the three steps.
+        // Shown until the first weather is downloaded, then it makes room for the chart.
+        introView = TextView(this).apply {
+            textSize = 14f
+            setTextColor(ON_DARK)
+            setPadding(8, 12, 8, 12)
+            text = "Weather chart for your voyage, made for slow ship internet.\n" +
+                "1. Set your route.  2. Tap Get the weather once while you have any internet (a few hundred KB).  " +
+                "3. Read wind, pressure and tropical storms offline, like a weather fax.\n" +
+                "The gear (top right) has How to use."
+        }
+        if (!isLandscape) topPanel.addView(introView)
 
 
         statusView = TextView(this).apply { textSize = 12f; setTextColor(ON_DARK) }
@@ -270,15 +284,15 @@ class MainActivity : Activity() {
         button.isEnabled = false
         val total = tileIds.size
         var completed = 0
-        button.text = if (total > 1) "Syncing 0/$total..." else "Syncing..."
+        button.text = if (total > 1) "Getting the weather 0/$total..." else "Getting the weather..."
         for (tileId in tileIds) {
             repository.sync(tileId) {
                 runOnUiThread {
                     completed++
                     if (completed < total) {
-                        button.text = "Syncing $completed/$total..."
+                        button.text = "Getting the weather $completed/$total..."
                     } else {
-                        button.text = "Sync now"
+                        button.text = SYNC_LABEL
                         button.isEnabled = true
                         // Recenter on the area's first point once sync
                         // finishes -- previously this only happened when
@@ -319,12 +333,12 @@ WHAT IT IS
 A weather chart for your voyage that works on very slow ship internet. One small download (a few hundred KB) gives wind, pressure and tropical cyclones, then it works offline.
 
 SET UP (once per voyage)
-1. Tap SET PASSAGE AREA. Enter up to 10 waypoints of your route in degrees and minutes. Tap N/S and E/W to switch hemisphere.
+1. Tap SET YOUR ROUTE. Enter up to 10 waypoints of your route in degrees and minutes. Tap N/S and E/W to switch hemisphere.
 2. Tap SAVE AND BACK TO MAIN. The chart opens at your first waypoint inside the weather coverage.
-3. Tap SYNC NOW while you have any internet. Only the areas your waypoints touch are downloaded.
+3. Tap GET THE WEATHER while you have any internet. Only the areas your waypoints touch are downloaded.
 
 EVERY DAY
-- Sync again for a fresh forecast (new data about every 6 hours).
+- Tap Get the weather again for a fresh forecast (new data about every 6 hours).
 - < EARLIER and LATER > step through the forecast ($days).
 - Move the chart with one finger, zoom with two. The crosshair position is shown at the bottom.
 
@@ -384,8 +398,13 @@ GOOD TO KNOW
         } else {
             "never"
         }
-        statusView.text = "Cached tiles: ${repository.cachedTileIds().size}/24 | " +
-            "Hours: ${availableHours.size} | Synced: $syncText"
+        val areas = repository.cachedTileIds().size
+        statusView.text = if (areas == 0) {
+            "No weather downloaded yet."
+        } else {
+            "Weather for $areas sea area${if (areas == 1) "" else "s"} | Forecast hours: ${availableHours.size} | Got: $syncText"
+        }
+        if (::introView.isInitialized) introView.visibility = if (areas == 0) android.view.View.VISIBLE else android.view.View.GONE
 
         mapView.setStorms(repository.cachedStormsList())
 
@@ -426,7 +445,7 @@ GOOD TO KNOW
 
     private fun renderCurrentHour() {
         if (availableHours.isEmpty()) {
-            hourLabel.text = "No data — tap Sync now"
+            hourLabel.text = "No weather yet: tap Get the weather"
             mapView.setTiles(emptyList())
             mapView.setLowPressureTracks(emptyList())
             updateHourControlsEnabled()
@@ -458,6 +477,7 @@ GOOD TO KNOW
     companion object {
         /** Intent extra: "PAID" or "FREE" (default when absent). */
         const val EXTRA_TIER = "com.trozovka.wxlite.EXTRA_TIER"
+        private const val SYNC_LABEL = "2. Get the weather (needs internet)"
         private val TEAL_BAR = Color.rgb(0, 105, 92)
         private val PANEL = Color.argb(230, 38, 50, 56)
         private val ON_DARK = Color.rgb(236, 239, 241)
