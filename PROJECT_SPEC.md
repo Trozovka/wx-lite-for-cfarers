@@ -190,7 +190,7 @@ Fallback defaults for a single-window, toolbar-driven, file-based desktop utilit
 
 **Tech stack: native Android, Kotlin** (decided over Flutter — best fit for smallest APK, lowest RAM/battery, fastest launch; this project's whole premise is minimizing overhead, which cross-platform runtimes work against).
 
-**Concept:** An ultra-lightweight Android weather app (APK) built specifically for merchant ship crews on extremely slow/expensive maritime satellite internet (Marlink and similar) and low-spec Android devices. It's a digital replacement for traditional marine weatherfax, not a consumer weather app — optimized for speed and minimal data above all else.
+**Concept:** An ultra-lightweight Android weather app (APK) built specifically for merchant ship crews on slow maritime satellite internet and low-spec Android devices. It's a digital replacement for traditional marine weatherfax, not a consumer weather app — optimized for speed and minimal data above all else.
 
 **Core principle:** Low-bandwidth operation is the default, always-on behavior, not an opt-in mode. Launches fast, shows useful weather immediately, remains usable on the weakest satellite connections, no special mode to select.
 
@@ -219,7 +219,7 @@ The chart also shows a **low-pressure movement indicator**: a red arrow from eac
 
 **UI requirements (bridge-use adaptation of Section 14):** extremely simple; large readable symbols; black-and-white/monochrome weatherfax style (overrides Section 14's proposed dark-theme accent-color default — monochrome is the deliberate aesthetic here, not a placeholder to swap); fast opening; minimal buttons; no ads, no accounts, no social features, no unnecessary notifications. Mobile-native interaction (touch/tap, not drag-and-drop-as-primary — Section 14's desktop defaults adapted accordingly).
 
-**Final goal:** the fastest, lightest maritime weather app possible — a captain on a bulk carrier on slow Marlink opens the app and immediately sees an accurate forecast (wind, pressure, isobars, typhoons, temperature, ship position) without waiting, without spending data they don't have.
+**Final goal:** the fastest, lightest maritime weather app possible — a captain on a bulk carrier on slow satellite internet opens the app and immediately sees an accurate forecast (wind, pressure, isobars, typhoons, temperature, ship position) without waiting, without spending data they don't have.
 
 ## 18. Data source decision (resolved 2026-08-03)
 

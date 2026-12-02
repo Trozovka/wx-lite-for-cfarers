@@ -4,7 +4,7 @@
 
 **Why it matters.** Weather websites do not open on a ship's connection, and a weather fax is not always received. With this the Master sees the next days' weather on his route for the cost of one small email attachment.
 
-A small, offline marine weather app for ships on slow, expensive satellite internet. Free, with a 1-day forecast.
+A small, offline marine weather app for ships on slow satellite internet. Free, with a 1-day forecast.
 
 It works like a weather fax on your phone: wind (Beaufort force 5 and above), highs and lows with isobars,
 and tropical cyclones worldwide (Atlantic and East/Central Pacific from NHC; West Pacific typhoons, North Indian Ocean and Southern Hemisphere from JTWC). It downloads one small data file (a few hundred KB), not heavy map pictures,
@@ -17,7 +17,7 @@ Made by **John Winsome Munar**, Master Mariner ([github.com/Trozovka](https://gi
 
 Need more days? **[WX Pro for Seafarers](https://trozovka.gumroad.com/l/wx-pro-for-seafarers)** has the 10-day forecast.
 
-Keywords: marine weather, offline weather, weather fax, GRIB, wind, isobars, hurricane, tropical cyclone, satellite internet, VSAT, Marlink, Android, seafarers, ship.
+Keywords: marine weather, offline weather, weather fax, GRIB, wind, isobars, hurricane, tropical cyclone, satellite internet, VSAT, Android, seafarers, ship.
 
 ---
 
