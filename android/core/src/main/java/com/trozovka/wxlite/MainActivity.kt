@@ -145,7 +145,7 @@ class MainActivity : Activity() {
             textSize = 14f
             setTextColor(ON_DARK)
             setPadding(8, 12, 8, 12)
-            text = "Weather chart for your voyage, made for slow ship internet.\n" +
+            text = "Weather chart for your voyage, made for slow internet at sea.\n" +
                 "One small download, a few hundred KB, brings wind, pressure and tropical storms for your route. " +
                 "After that it works offline and reads like a weather fax.\n" +
                 "Why: weather websites do not open on a ship's connection. This shows the next days' weather on your route " +
@@ -333,7 +333,7 @@ class MainActivity : Activity() {
         val days = if (intent.getStringExtra(EXTRA_TIER) == "PAID") "10 days" else "1 day; Pro gives 10 days"
         val text = """
 WHAT IT IS
-A weather chart for your voyage that works on very slow ship internet. One small download (a few hundred KB) gives wind, pressure and tropical cyclones, then it works offline.
+A weather chart for your voyage that works on very slow internet at sea. One small download (a few hundred KB) gives wind, pressure and tropical cyclones, then it works offline.
 
 SET UP (once per voyage)
 1. Tap SET YOUR ROUTE. Enter up to 10 waypoints of your route in degrees and minutes. Tap N/S and E/W to switch hemisphere.
@@ -374,7 +374,7 @@ GOOD TO KNOW
         val tierLabel = if (intent.getStringExtra(EXTRA_TIER) == "PAID") "Pro (10-day forecast)" else "Free (1-day forecast)"
         val versionName = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "?"
         val message = "${applicationInfo.loadLabel(packageManager)} v$versionName\n$tierLabel\n\n" +
-            "Offline marine weather chart for ships on slow satellite internet. Wind, pressure and tropical cyclones " +
+            "Offline marine weather chart for slow internet at sea. Wind, pressure and tropical cyclones " +
             "from NOAA (GFS model and NHC), drawn on your phone from one small file: no map pictures are downloaded.\n\n" +
             "Made by a Master Mariner for seafarers.\nDeveloper: John Winsome Munar\n\n" +
             "Planning aid only. Not a replacement for official forecasts or warnings."

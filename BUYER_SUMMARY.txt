@@ -1,1 +1,1 @@
-Offline marine weather (wind, isobars, tropical cyclones) for ships on slow satellite internet. Free, 1-day forecast.
+Offline marine weather (wind, isobars, tropical cyclones) for slow internet at sea. Free, 1-day forecast.
