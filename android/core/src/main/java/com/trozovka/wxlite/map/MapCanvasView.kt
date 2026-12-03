@@ -181,8 +181,17 @@ class MapCanvasView @JvmOverloads constructor(
      * inverse of the world/screen projection used for every drawn layer. */
     fun currentCenterLatLon(): Pair<Double, Double> {
         val (worldX, worldY) = transform.screenToWorld(width / 2.0, height / 2.0)
-        return Pair(-worldY, worldX) // inverse of worldOf: lat = -worldY, lon = worldX
+        return Pair(-worldY, MapTransform.normLon(worldX)) // inverse of worldOf: lat = -worldY, lon = worldX
     }
+
+    /** Applies a new view and keeps it on the world: zoom-out limit, poles, repeat east and west. */
+    private fun setView(t: MapTransform) {
+        transform = t.keptOnWorld(width.toDouble(), height.toDouble())
+    }
+
+    /** Which copy of the world is being drawn now: 0 = the plain one, 1 = one turn east, -1 = one turn west.
+     * Every layer goes through [screenOf], so setting this draws the whole layer in that copy. */
+    private var copyShiftDeg = 0.0
 
     /** Recenters the map on (lat, lon) without changing the current zoom level. */
     fun centerOn(latDeg: Double, lonDeg: Double) {
@@ -195,7 +204,7 @@ class MapCanvasView @JvmOverloads constructor(
 
     private fun applyCenter(latDeg: Double, lonDeg: Double) {
         val (worldX, worldY) = worldOf(latDeg, lonDeg)
-        transform = transform.centeredOn(worldX, worldY, width.toDouble(), height.toDouble())
+        setView(transform.centeredOn(worldX, worldY, width.toDouble(), height.toDouble()))
         invalidate()
         onViewportChanged?.invoke()
     }
@@ -206,6 +215,9 @@ class MapCanvasView @JvmOverloads constructor(
             applyCenter(lat, lon)
             pendingCenter = null
         }
+        // Turning the phone changes the box: keep the map filling it.
+        setView(transform)
+        onViewportChanged?.invoke()
     }
 
     private fun ensureCoastlineLoaded() {
@@ -223,7 +235,7 @@ class MapCanvasView @JvmOverloads constructor(
 
     private fun screenOf(latDeg: Double, lonDeg: Double): Pair<Float, Float> {
         val (wx, wy) = worldOf(latDeg, lonDeg)
-        val (sx, sy) = transform.worldToScreen(wx, wy)
+        val (sx, sy) = transform.worldToScreen(wx + copyShiftDeg, wy)
         return Pair(sx.toFloat(), sy.toFloat())
     }
 
@@ -234,12 +246,20 @@ class MapCanvasView @JvmOverloads constructor(
 
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), backgroundPaint)
         drawGrid(canvas)
-        drawCoastline(canvas)
-        drawArea(canvas)
-        drawPressure(canvas)
-        drawLowPressureTracks(canvas)
-        drawWind(canvas)
-        drawStorms(canvas)
+        // The world repeats east and west. Each layer is drawn once for every copy of the world
+        // that is in the box, so land, weather, cyclones and the route carry on across 180.
+        val leftLon = transform.screenToWorld(0.0, 0.0).first
+        val rightLon = transform.screenToWorld(width.toDouble(), 0.0).first
+        val copies = MapTransform.worldCopies(leftLon, rightLon)
+        placedIsobarLabels.clear()
+        val layers: List<(Canvas) -> Unit> = listOf(::drawCoastline, ::drawArea, ::drawPressure, ::drawLowPressureTracks, ::drawWind, ::drawStorms)
+        for (layer in layers) {
+            for (k in copies) {
+                copyShiftDeg = k * 360.0
+                layer(canvas)
+            }
+        }
+        copyShiftDeg = 0.0
         drawHeader(canvas)
         drawCrosshair(canvas)
     }
@@ -263,14 +283,15 @@ class MapCanvasView @JvmOverloads constructor(
             transform.screenToWorld(0.0, height.toDouble()),
             transform.screenToWorld(width.toDouble(), height.toDouble()),
         )
-        val visibleLonMin = corners.minOf { it.first }.coerceAtLeast(-180.0)
-        val visibleLonMax = corners.maxOf { it.first }.coerceAtMost(180.0)
+        // Longitudes run on past 180 (the world repeats); the labels are brought back to 180 W .. 180 E.
+        val visibleLonMin = corners.minOf { it.first }
+        val visibleLonMax = corners.maxOf { it.first }
         val visibleLatMin = corners.minOf { -it.second }.coerceAtLeast(-90.0)
         val visibleLatMax = corners.maxOf { -it.second }.coerceAtMost(90.0)
 
         // Sanity guard: shouldn't happen given MIN_SCALE, but cheap
         // insurance against ever drawing thousands of lines.
-        if (visibleLonMax - visibleLonMin > 400 || visibleLatMax - visibleLatMin > 200) return
+        if (visibleLonMax - visibleLonMin > 800 || visibleLatMax - visibleLatMin > 200) return
 
         // Grid spacing follows the zoom (1, 2, 5 or 10 degrees) so it never turns into a grey mesh.
         val step = when {
@@ -295,7 +316,8 @@ class MapCanvasView @JvmOverloads constructor(
             val (x1, y1) = screenOf(visibleLatMin, lon.toDouble())
             val (x2, y2) = screenOf(visibleLatMax, lon.toDouble())
             canvas.drawLine(x1, y1, x2, y2, gridPaint)
-            canvas.drawText("$lon°", x1 + 4f, topInsetPx + 20f, gridLabelPaint)
+            val shown = MapTransform.normLon(lon.toDouble()).toInt().let { if (it == -180) 180 else it }
+            canvas.drawText("$shown°", x1 + 4f, topInsetPx + 20f, gridLabelPaint)
             lon += step
         }
     }
@@ -306,11 +328,16 @@ class MapCanvasView @JvmOverloads constructor(
 
         val screenPoints = filled.map { (index, point) -> Pair(index, screenOf(point.lat, point.lon)) }
 
-        if (screenPoints.size >= 2) {
-            for (i in screenPoints.indices) {
-                val (_, a) = screenPoints[i]
-                val (_, b) = screenPoints[(i + 1) % screenPoints.size]
-                canvas.drawLine(a.first, a.second, b.first, b.second, areaPaint)
+        if (filled.size >= 2) {
+            for (i in filled.indices) {
+                val a = filled[i].second
+                val b = filled[(i + 1) % filled.size].second
+                // The line takes the short way round: from 170 E to 170 W it crosses 180 unbroken,
+                // it does not run back across the whole chart.
+                val lonB = a.lon + MapTransform.normLon(b.lon - a.lon)
+                val (ax, ay) = screenOf(a.lat, a.lon)
+                val (bx, by) = screenOf(b.lat, lonB)
+                canvas.drawLine(ax, ay, bx, by, areaPaint)
             }
         }
 
@@ -342,7 +369,6 @@ class MapCanvasView @JvmOverloads constructor(
     }
 
     private fun drawPressure(canvas: Canvas) {
-        placedIsobarLabels.clear()
         for (file in tiles) drawIsobars(canvas, file)
         // Centers and warnings after every tile's isobars, so no line is drawn over a label.
         for (file in tiles) drawPressureCenters(canvas, file)
@@ -641,13 +667,13 @@ class MapCanvasView @JvmOverloads constructor(
 
     private inner class ScaleListener : ScaleGestureDetector.SimpleOnScaleGestureListener() {
         override fun onScale(detector: ScaleGestureDetector): Boolean {
-            transform = transform.zoomed(
+            setView(transform.zoomed(
                 factor = detector.scaleFactor.toDouble(),
                 focusX = detector.focusX.toDouble(),
                 focusY = detector.focusY.toDouble(),
-                minScale = MIN_SCALE,
+                minScale = MapTransform.minScaleFor(width.toDouble(), height.toDouble()),
                 maxScale = MAX_SCALE,
-            )
+            ))
             invalidate()
             onViewportChanged?.invoke()
             return true
@@ -661,7 +687,7 @@ class MapCanvasView @JvmOverloads constructor(
             // onScroll's distance is "how far the finger moved since the last
             // call", already in the direction opposite to how the content
             // should move, so it's subtracted directly (not negated again).
-            transform = transform.panned(-distanceX.toDouble(), -distanceY.toDouble())
+            setView(transform.panned(-distanceX.toDouble(), -distanceY.toDouble()))
             invalidate()
             onViewportChanged?.invoke()
             return true
@@ -669,7 +695,6 @@ class MapCanvasView @JvmOverloads constructor(
     }
 
     companion object {
-        private const val MIN_SCALE = 1.0
         private const val MAX_SCALE = 200.0
         // ~27 degrees across a phone screen: a regional, readable passage view at first open.
         private const val INITIAL_SCALE = 40.0

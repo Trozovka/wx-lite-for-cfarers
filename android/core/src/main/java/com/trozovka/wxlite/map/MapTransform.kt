@@ -49,4 +49,45 @@ data class MapTransform(
         val newTranslateY = focusY - (focusY - translateY) * actualFactor
         return copy(scale = newScale, translateX = newTranslateX, translateY = newTranslateY)
     }
+
+    /**
+     * Keeps the view on the world (same rule as the PassPlan map):
+     *  - zoom out stops when the whole world fills the box, so there is never
+     *    empty space above, below or beside the map;
+     *  - north and south stop at the poles;
+     *  - east and west the world repeats, so the view is only brought back to
+     *    the copy of the world whose centre longitude lies between 180 W and 180 E.
+     * World units are degrees: x = longitude, y = minus latitude.
+     */
+    fun keptOnWorld(viewWidth: Double, viewHeight: Double): MapTransform {
+        if (viewWidth <= 0.0 || viewHeight <= 0.0) return this
+        var t = this
+        val min = minScaleFor(viewWidth, viewHeight)
+        if (t.scale < min) t = t.zoomed(min / t.scale, viewWidth / 2.0, viewHeight / 2.0, min, Double.MAX_VALUE)
+        // poles: world y runs from -90 (north, top) to +90 (south, bottom)
+        val maxTy = 90.0 * t.scale                  // north pole on the top edge
+        val minTy = viewHeight - 90.0 * t.scale     // south pole on the bottom edge
+        t = t.copy(translateY = if (minTy > maxTy) (minTy + maxTy) / 2.0 else t.translateY.coerceIn(minTy, maxTy))
+        // east and west: stay on the nearest copy of the world
+        val centreLon = (viewWidth / 2.0 - t.translateX) / t.scale
+        val turns = Math.floor((centreLon + 180.0) / 360.0)
+        if (turns != 0.0) t = t.copy(translateX = t.translateX + turns * 360.0 * t.scale)
+        return t
+    }
+
+    companion object {
+        /** The smallest scale (pixels per degree) at which the whole world fills the box. */
+        fun minScaleFor(viewWidth: Double, viewHeight: Double): Double = maxOf(viewWidth / 360.0, viewHeight / 180.0)
+
+        /** A longitude brought into 180 W .. 180 E. */
+        fun normLon(lon: Double): Double {
+            var l = (lon + 180.0) % 360.0
+            if (l < 0) l += 360.0
+            return l - 180.0
+        }
+
+        /** The copies of the world (0 = the plain one, 1 = one turn east, -1 = one turn west) seen between two longitudes. */
+        fun worldCopies(leftLon: Double, rightLon: Double): IntRange =
+            Math.floor((leftLon + 180.0) / 360.0).toInt()..Math.floor((rightLon + 180.0) / 360.0).toInt()
+    }
 }

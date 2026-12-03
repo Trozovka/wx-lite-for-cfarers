@@ -104,4 +104,51 @@ class MapTransformTest {
         assertEquals(540.0, screenX, 0.001)
         assertEquals(1000.0, screenY, 0.001)
     }
+
+    // ---- the world: zoom-out limit, poles, repeat east and west ----
+
+    @Test
+    fun `zoom out stops when the whole world fills the box`() {
+        // portrait phone box 1080 x 2000: the height decides, 2000 / 180 px per degree
+        assertEquals(2000.0 / 180.0, MapTransform.minScaleFor(1080.0, 2000.0), 1e-9)
+        // sideways 2000 x 1080: both sides must be filled, 2000 / 360 < 1080 / 180
+        assertEquals(6.0, MapTransform.minScaleFor(2000.0, 1080.0), 1e-9)
+        val t = MapTransform(scale = 1.0, translateX = 540.0, translateY = 1000.0).keptOnWorld(1080.0, 2000.0)
+        assertEquals(2000.0 / 180.0, t.scale, 1e-9)
+        // north pole on the top edge, south pole on the bottom edge: no empty space
+        assertEquals(0.0, t.worldToScreen(0.0, -90.0).second, 1e-6)
+        assertEquals(2000.0, t.worldToScreen(0.0, 90.0).second, 1e-6)
+    }
+
+    @Test
+    fun `north and south stop at the poles`() {
+        val dragged = MapTransform(scale = 40.0, translateX = 0.0, translateY = 9000.0).keptOnWorld(1080.0, 2000.0)
+        assertEquals(0.0, dragged.worldToScreen(0.0, -90.0).second, 1e-6)        // cannot pull past the north pole
+        val other = MapTransform(scale = 40.0, translateX = 0.0, translateY = -9000.0).keptOnWorld(1080.0, 2000.0)
+        assertEquals(2000.0, other.worldToScreen(0.0, 90.0).second, 1e-6)        // nor past the south pole
+        val fine = MapTransform(scale = 40.0, translateX = 0.0, translateY = 1000.0)
+        assertEquals(fine, fine.keptOnWorld(1080.0, 2000.0))                     // inside: untouched
+    }
+
+    @Test
+    fun `scrolling past 180 carries on in the next copy of the world`() {
+        // centre at 185 E is the same place as 175 W
+        val t = MapTransform(scale = 20.0, translateX = 0.0, translateY = 1000.0).centeredOn(185.0, 0.0, 1080.0, 2000.0)
+        val k = t.keptOnWorld(1080.0, 2000.0)
+        assertEquals(-175.0, k.screenToWorld(540.0, 1000.0).first, 1e-9)
+        assertEquals(20.0, k.scale, 1e-9)
+        // and westward
+        val w = MapTransform(scale = 20.0, translateX = 0.0, translateY = 1000.0).centeredOn(-190.0, 0.0, 1080.0, 2000.0).keptOnWorld(1080.0, 2000.0)
+        assertEquals(170.0, w.screenToWorld(540.0, 1000.0).first, 1e-9)
+    }
+
+    @Test
+    fun `longitudes and world copies`() {
+        assertEquals(-175.0, MapTransform.normLon(185.0), 1e-9)
+        assertEquals(170.0, MapTransform.normLon(-190.0), 1e-9)
+        assertEquals(-180.0, MapTransform.normLon(180.0), 1e-9)
+        assertEquals(0..0, MapTransform.worldCopies(-50.0, 50.0))
+        assertEquals(0..1, MapTransform.worldCopies(130.0, 230.0))      // the frame spans 180: two copies
+        assertEquals(-1..0, MapTransform.worldCopies(-230.0, -130.0))
+    }
 }
