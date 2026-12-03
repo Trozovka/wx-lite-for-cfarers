@@ -13,7 +13,7 @@ then works without internet.
 Note: this repo keeps its old name `wx-lite-for-cfarers` on purpose. The app downloads its weather data
 from `trozovka.github.io/wx-lite-for-cfarers/`, and renaming the repo would cut off every installed copy.
 
-Made by **John Winsome Munar**, Master Mariner ([github.com/Trozovka](https://github.com/Trozovka)).
+Made by **John Winsome Munar**, Master Mariner ([captainmunar.com](https://captainmunar.com) · [GitHub](https://github.com/Trozovka)).
 
 Need more days? **[WX Pro for Seafarers](https://trozovka.gumroad.com/l/wx-pro-for-seafarers)** has the 10-day forecast.
 
