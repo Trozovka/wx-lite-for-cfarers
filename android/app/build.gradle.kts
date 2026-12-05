@@ -1,7 +1,7 @@
 import java.util.Properties
 
 // Release signing: read from local.properties (gitignored) or environment
-// variables, never hardcoded -- same pattern as wx-pro-for-cfarers. The
+// variables, never hardcoded. The
 // keystore itself lives outside this repo entirely. Falls back to
 // unsigned if not configured on a given machine, so ./gradlew test and
 // similar still work without a keystore present.

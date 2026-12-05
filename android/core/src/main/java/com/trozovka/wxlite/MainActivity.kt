@@ -36,10 +36,10 @@ import java.util.Locale
  * Sync button itself.
  *
  * Lives in :core (not the free app's own module) so both wx-lite's free
- * app and wx-pro's paid app launch the exact same screen instead of
+ * app and the Google Play build launch the exact same screen instead of
  * maintaining two copies -- the only difference between tiers is the
  * [EXTRA_TIER] intent extra, defaulting to FREE when absent (the free
- * app's manifest launches this directly, with no extras). The paid app
+ * app's manifest launches this directly, with no extras). The Google Play build
  * launches it explicitly with EXTRA_TIER=PAID after its own license gate.
  */
 class MainActivity : Activity() {

@@ -12,7 +12,7 @@
 
     MainActivity is NOT declared here, deliberately: its exported and
     launcher-intent-filter attributes genuinely differ per app (the free
-    app launches it directly, exported true; the paid app launches it
+    app launches it directly, exported true; the Google Play build launches it
     only via explicit Intent after its own license gate, exported
     false), so each app module still declares MainActivity in its own
     manifest rather than fighting a shared declaration here.

@@ -6,7 +6,7 @@ plugins {
 // The shared core: everything that's identical between the free and paid
 // tiers -- data fetch/parse/cache, chart rendering logic, map projection.
 // Free-vs-paid is a single constructor parameter (ForecastTier) already
-// threaded through this code, not a fork; the paid app depends on this
+// threaded through this code, not a fork; the Google Play build depends on this
 // module rather than copying it, per PROJECT_SPEC.md Section 9.
 android {
     namespace = "com.trozovka.wxlite.core"
