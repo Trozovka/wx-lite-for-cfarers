@@ -377,13 +377,23 @@ GOOD TO KNOW
             "Offline marine weather chart for slow internet at sea. Wind, pressure and tropical cyclones " +
             "from NOAA (GFS model and NHC), drawn on your phone from one small file: no map pictures are downloaded.\n\n" +
             "Made by a Master Mariner for seafarers.\nDeveloper: John Winsome Munar\n" +
-            "Website: captainmunar.com\nGitHub: github.com/Trozovka\n\n" +
+            "Website: captainmunar.com\nEmail: hello@captainmunar.com\nGitHub: github.com/Trozovka\n\n" +
             "Planning aid only. Not a replacement for official forecasts or warnings."
-        AlertDialog.Builder(this)
+        // The website and the email can be tapped: browser and mail app.
+        val linked = android.text.SpannableString(message)
+        fun link(shown: String, uri: String) {
+            val at = message.indexOf(shown)
+            if (at >= 0) linked.setSpan(android.text.style.URLSpan(uri), at, at + shown.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        link("hello@captainmunar.com", "mailto:hello@captainmunar.com")
+        link("captainmunar.com", "https://captainmunar.com")
+        val dialog = AlertDialog.Builder(this)
             .setTitle("About")
-            .setMessage(message)
+            .setMessage(linked)
             .setPositiveButton("Close", null)
             .show()
+        dialog.findViewById<android.widget.TextView>(android.R.id.message)?.movementMethod =
+            android.text.method.LinkMovementMethod.getInstance()
     }
 
     private fun stepHour(delta: Int) {
