@@ -1,12 +1,15 @@
 name: Build weather data
 
-# GFS runs at 00/06/12/18 UTC and is typically available ~3.5-4.5h later;
-# scheduled 30min past to leave margin. Public repo = unlimited free
-# Actions minutes, so the ~30-45min full build (24 tiles x 27 hours,
-# rate-limited to NOMADS) isn't a cost concern.
+# GFS runs at 00/06/12/18 UTC and is typically available ~3.5-4.5h later.
+# GitHub starts scheduled jobs late or drops them (in Nov-Dec 2026 only one
+# or two of the four daily starts ran), so the job is offered every hour and
+# the "fresh" step ends it in seconds when the published data is already
+# from the newest GFS run. A start by hand always builds.
+# Public repo = unlimited free Actions minutes, so the ~30-45min full build
+# (24 tiles x 27 hours, rate-limited to NOMADS) isn't a cost concern.
 on:
   schedule:
-    - cron: "30 4,10,16,22 * * *"
+    - cron: "17 * * * *"
   workflow_dispatch: {}
 
 permissions:
@@ -21,6 +24,8 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      state: ${{ steps.fresh.outputs.state }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -33,16 +38,29 @@ jobs:
       - name: Install dependencies
         run: pip install -r backend/requirements.txt
 
+      - name: Is the published data already from the newest run?
+        id: fresh
+        run: |
+          state=stale
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            state=$(python backend/fresh_check.py https://trozovka.github.io/wx-lite-for-cfarers/manifest.json)
+          fi
+          echo "state=$state" >> "$GITHUB_OUTPUT"
+          echo "Published data is $state"
+
       - name: Build weather data
+        if: steps.fresh.outputs.state != 'fresh'
         run: python backend/build.py --output backend/output
 
       - name: Upload Pages artifact
+        if: steps.fresh.outputs.state != 'fresh'
         uses: actions/upload-pages-artifact@v3
         with:
           path: backend/output
 
   deploy:
     needs: build
+    if: needs.build.outputs.state != 'fresh'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
