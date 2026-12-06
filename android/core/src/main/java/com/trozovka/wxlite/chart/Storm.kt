@@ -14,7 +14,12 @@ data class Storm(
     val pressureHpa: Int?,
     val lat: Double,
     val lon: Double,
+    /** Forecast positions from the warning centre, the reported position first. Empty when the file has none. */
+    val track: List<StormFix> = emptyList(),
 )
+
+/** One position of a tropical cyclone at one time (unix seconds, UTC). */
+data class StormFix(val timeSeconds: Long, val lat: Double, val lon: Double, val windKnots: Int? = null)
 
 object Storms {
     fun withinBounds(

@@ -10,6 +10,9 @@ data class PressureCenter(val row: Int, val col: Int, val valueHpa: Double, val 
  * noise in near-uniform regions doesn't get flagged as a "center" —
  * matches how real weatherfax charts only mark genuine closed systems,
  * not every minor wiggle.
+ *
+ * Older, simpler version, one sea area at a time: the chart now uses [PressureSystems]
+ * (all downloaded sea areas joined, across longitude 180). Kept with its tests.
  */
 object PressureCenters {
     fun find(grid: Array<DoubleArray>, minProminenceHpa: Double = 2.0): List<PressureCenter> {

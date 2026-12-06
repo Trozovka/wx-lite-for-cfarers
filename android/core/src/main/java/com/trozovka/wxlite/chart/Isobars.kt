@@ -11,6 +11,9 @@ data class IsobarSegment(val levelHpa: Double, val p1: GridPoint2D, val p2: Grid
  * Marching squares over a pressure grid, producing contour line segments at
  * a fixed interval (4 hPa is the real weatherfax convention). Grid is
  * row-major, grid[row][col], matching WxlFile's point layout.
+ *
+ * Older, simpler version: the chart now draws its isobars with [Contours] (joined lines over all
+ * downloaded sea areas at once). Kept with its tests.
  */
 object Isobars {
     fun generate(grid: Array<DoubleArray>, intervalHpa: Double = 4.0): List<IsobarSegment> {

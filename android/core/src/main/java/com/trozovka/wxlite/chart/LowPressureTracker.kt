@@ -17,6 +17,9 @@ data class TrackedLow(val lat: Double, val lon: Double, val bearingDeg: Double, 
  * neighbor matching, not a real storm-tracking algorithm: adequate for a
  * single system moving a few hundred km between two forecast steps a few
  * hours apart, which is the actual scale this is used at.
+ *
+ * Older, simpler version, two forecast times only: the chart now uses [LowTracks]
+ * (every forecast time, across longitude 180). Kept with its tests.
  */
 object LowPressureTracker {
     fun track(
