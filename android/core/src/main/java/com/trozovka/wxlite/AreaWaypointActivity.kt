@@ -1,7 +1,6 @@
 package com.trozovka.wxlite
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.graphics.Color
 import android.os.Bundle
 import android.text.Editable
@@ -9,6 +8,7 @@ import android.text.InputFilter
 import android.text.InputType
 import android.text.TextWatcher
 import android.view.Gravity
+import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -18,20 +18,27 @@ import android.widget.Toast
 import com.trozovka.wxlite.chart.Coordinates
 import com.trozovka.wxlite.data.AreaPoint
 import com.trozovka.wxlite.data.AreaStore
-import com.trozovka.wxlite.data.ForecastRepository
+import com.trozovka.wxlite.data.WaypointList
 
 /**
- * The "second sheet" -- up to 10 waypoints (degrees-minutes, the maritime
- * convention) that the crew connects in order to bound the exact area of
- * their passage plan, replacing the old single default-location concept.
- * Any row can be left blank; the chart connects only the filled-in rows,
- * in order, to outline the area.
+ * The route screen: a list of waypoints in degrees and minutes. Add waypoint
+ * puts a new one at the end (up to 50), Delete takes one out and Undo puts it
+ * back. The chart joins the waypoints in this order, and the weather is
+ * downloaded for the sea areas the route passes through.
  */
 class AreaWaypointActivity : Activity() {
     private lateinit var areaStore: AreaStore
-    private val rows = mutableListOf<WaypointRow>()
+    private lateinit var list: WaypointList<WaypointRow>
+    private lateinit var listBox: LinearLayout
+    private lateinit var scroll: ScrollView
+    private lateinit var countLabel: TextView
+    private lateinit var addBtn: Button
+    private lateinit var undoBar: LinearLayout
+    private lateinit var undoLabel: TextView
 
-    private data class WaypointRow(
+    private class WaypointRow(
+        val card: LinearLayout,
+        val title: TextView,
         val latDeg: EditText,
         val latMin: EditText,
         val latHemi: Button,
@@ -44,84 +51,170 @@ class AreaWaypointActivity : Activity() {
         super.onCreate(savedInstanceState)
         areaStore = AreaStore(this)
 
-        val scroll = ScrollView(this).apply { fitsSystemWindows = true }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(32, 64, 32, 32)
+            fitsSystemWindows = true
         }
 
-        root.addView(
-            TextView(this).apply {
-                text = "Passage Plan Area"
-                textSize = 20f
-            },
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(TEAL_BAR)
+            setPadding(dp(16), dp(10), dp(16), dp(10))
+        }
+        top.addView(
+            TextView(this).apply { text = "Route"; textSize = 20f; setTextColor(Color.WHITE); setTypeface(typeface, android.graphics.Typeface.BOLD) },
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f),
         )
-        root.addView(
-            TextView(this).apply {
-                text = "Enter up to 10 points, in order. Leave any row blank to skip it."
-                textSize = 13f
-                setPadding(0, 8, 0, 24)
-            },
+        countLabel = TextView(this).apply { textSize = 14f; setTextColor(Color.WHITE) }
+        top.addView(countLabel)
+        root.addView(top)
+
+        scroll = ScrollView(this)
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(12))
+        }
+        listBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        content.addView(listBox)
+
+        addBtn = Button(this).apply {
+            text = "Add waypoint"
+            setOnClickListener { onAddClicked() }
+        }
+        content.addView(addBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+
+        val deleteAllBtn = Button(this).apply {
+            text = "Delete all"
+            backgroundTintList = android.content.res.ColorStateList.valueOf(MUTED_ORANGE)
+            setOnClickListener { onDeleteAllClicked() }
+        }
+        content.addView(
+            deleteAllBtn,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(16) },
         )
+        scroll.addView(content)
+        root.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
 
-        val existing = areaStore.get()
-        for (i in 0 until AreaStore.MAX_POINTS) {
-            root.addView(buildRow(i + 1, existing.getOrNull(i)))
+        // Shown after a delete, until the next action: what was deleted and the way back.
+        undoBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(Color.rgb(55, 71, 79))
+            setPadding(dp(16), dp(4), dp(8), dp(4))
+            visibility = View.GONE
         }
+        undoLabel = TextView(this).apply { textSize = 15f; setTextColor(Color.WHITE) }
+        undoBar.addView(undoLabel, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        undoBar.addView(Button(this).apply {
+            text = "Undo"
+            setOnClickListener { onUndoClicked() }
+        })
+        root.addView(undoBar)
 
-        val saveBtn = Button(this).apply {
-            text = "Save and back to main"
-            setOnClickListener { onSaveClicked() }
+        val bottom = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(12), dp(6), dp(12), dp(8))
+            setBackgroundColor(Color.rgb(38, 50, 56))
         }
-        root.addView(saveBtn)
-
-        val cancelBtn = Button(this).apply {
+        bottom.addView(Button(this).apply {
             text = "Cancel"
             setOnClickListener { finish() }
-        }
-        root.addView(cancelBtn)
+        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        bottom.addView(Button(this).apply {
+            text = "Save"
+            setOnClickListener { onSaveClicked() }
+        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 2f))
+        root.addView(bottom)
 
-        val clearAllBtn = Button(this).apply {
-            text = "Clear all"
-            backgroundTintList = android.content.res.ColorStateList.valueOf(MUTED_ORANGE)
-            setOnClickListener { rows.forEach { clearRow(it) } }
-        }
-        root.addView(clearAllBtn)
-
-        // Cache is tier-agnostic file storage (not area-specific), but
-        // placed here per explicit request -- right below "Clear all" --
-        // to free up storage as a related "start fresh" action. Confirms
-        // first since it deletes every synced forecast, not just this
-        // screen's own state.
-        val clearCacheBtn = Button(this).apply {
-            text = "Clear cache"
-            setOnClickListener {
-                AlertDialog.Builder(this@AreaWaypointActivity)
-                    .setTitle("Clear cache")
-                    .setMessage("Delete every synced forecast? You'll need to sync again to see weather data.")
-                    .setPositiveButton("Clear") { _, _ ->
-                        ForecastRepository(this@AreaWaypointActivity).clearCache()
-                        Toast.makeText(this@AreaWaypointActivity, "Cache cleared.", Toast.LENGTH_SHORT).show()
+        // Start with the saved route, or with one empty waypoint ready to fill in.
+        // After a turn of the phone the rows come back as they were typed, saved or not.
+        val typed = savedInstanceState?.getStringArrayList(STATE_ROWS)
+        list = if (typed != null) {
+            WaypointList(typed.map { text ->
+                val parts = text.split('|')
+                buildRow(null).also { row ->
+                    if (parts.size == 6) {
+                        row.latDeg.setText(parts[0]); row.latMin.setText(parts[1]); row.latHemi.text = parts[2]
+                        row.lonDeg.setText(parts[3]); row.lonMin.setText(parts[4]); row.lonHemi.text = parts[5]
                     }
-                    .setNegativeButton("Cancel", null)
-                    .show()
-            }
+                }
+            })
+        } else {
+            WaypointList(areaStore.get().map { buildRow(it) })
         }
-        root.addView(clearCacheBtn)
+        if (list.size == 0 && typed == null) list.add(buildRow(null))
+        for (row in list.items) listBox.addView(row.card)
+        refresh()
 
-        scroll.addView(root)
-        setContentView(scroll)
+        setContentView(root)
     }
 
-    private fun buildRow(pointNumber: Int, existing: AreaPoint?): LinearLayout {
-        // Each waypoint is its own card (raised dark panel, thin border), so its Clear button
-        // can never be mistaken for the next waypoint's.
-        val container = LinearLayout(this).apply {
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putStringArrayList(STATE_ROWS, ArrayList(list.items.map { row ->
+            listOf(row.latDeg.text, row.latMin.text, row.latHemi.text, row.lonDeg.text, row.lonMin.text, row.lonHemi.text).joinToString("|")
+        }))
+    }
+
+    /** Numbers the waypoints anew and shows how many there are. */
+    private fun refresh() {
+        list.items.forEachIndexed { i, row -> row.title.text = "Waypoint ${i + 1}" }
+        countLabel.text = "${list.size} of ${list.max}"
+        addBtn.isEnabled = list.canAdd
+        undoBar.visibility = if (list.canUndo) View.VISIBLE else View.GONE
+    }
+
+    private fun onAddClicked() {
+        list.forgetUndo()
+        val row = buildRow(null)
+        if (!list.add(row)) {
+            Toast.makeText(this, "${list.max} waypoints is the most.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        listBox.addView(row.card)
+        refresh()
+        row.latDeg.requestFocus()
+        scroll.post { scroll.smoothScrollTo(0, row.card.top) }
+    }
+
+    private fun onDeleteClicked(row: WaypointRow) {
+        val index = list.items.indexOf(row)
+        if (index < 0) return
+        list.removeAt(index)
+        listBox.removeView(row.card)
+        undoLabel.text = "Waypoint ${index + 1} deleted"
+        refresh()
+    }
+
+    private fun onDeleteAllClicked() {
+        if (list.size == 0) {
+            Toast.makeText(this, "No waypoints to delete.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val count = list.size
+        list.clear()
+        listBox.removeAllViews()
+        undoLabel.text = if (count == 1) "1 waypoint deleted" else "$count waypoints deleted"
+        refresh()
+    }
+
+    private fun onUndoClicked() {
+        list.undo()
+        listBox.removeAllViews()
+        for (row in list.items) listBox.addView(row.card)
+        refresh()
+        Toast.makeText(this, "Put back.", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun buildRow(existing: AreaPoint?): WaypointRow {
+        // Each waypoint is its own card, so its Delete button can never be taken for the next waypoint's.
+        val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(8), dp(14), dp(10))
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(android.graphics.Color.rgb(46, 60, 67))
-                setStroke(dp(1), android.graphics.Color.rgb(84, 110, 122))
+                setColor(Color.rgb(46, 60, 67))
+                setStroke(dp(1), Color.rgb(84, 110, 122))
                 cornerRadius = dp(10).toFloat()
             }
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
@@ -129,78 +222,61 @@ class AreaWaypointActivity : Activity() {
         }
 
         val headerRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        headerRow.addView(
-            TextView(this).apply { text = "Waypoint $pointNumber"; textSize = 16f; setTypeface(typeface, android.graphics.Typeface.BOLD) },
-            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f),
-        )
-        val clearRowBtn = Button(this).apply {
-            text = "\u2715 Clear"
+        val title = TextView(this).apply { textSize = 16f; setTypeface(typeface, android.graphics.Typeface.BOLD) }
+        headerRow.addView(title, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        val deleteBtn = Button(this).apply {
+            text = "Delete"
             isAllCaps = false
             isSingleLine = true
             textSize = 14f
-            // Muted orange: same softness as the teal buttons, clearly "remove" but not alarming.
+            // Muted orange: clearly "remove" but not alarming.
             backgroundTintList = android.content.res.ColorStateList.valueOf(MUTED_ORANGE)
         }
-        headerRow.addView(clearRowBtn, LinearLayout.LayoutParams(dp(BUTTON_DP), LinearLayout.LayoutParams.WRAP_CONTENT))
-        container.addView(headerRow)
+        headerRow.addView(deleteBtn, LinearLayout.LayoutParams(dp(BUTTON_DP), LinearLayout.LayoutParams.WRAP_CONTENT))
+        card.addView(headerRow)
 
-        val existingLatDm = existing?.let { Coordinates.decimalToDegMin(it.lat) }
-        val existingLonDm = existing?.let { Coordinates.decimalToDegMin(it.lon) }
+        val latDm = existing?.let { Coordinates.decimalToDegMin(it.lat) }
+        val lonDm = existing?.let { Coordinates.decimalToDegMin(it.lon) }
 
-        val latDeg = degreesInput(maxLength = 2, hint = "xx")
-        val latMin = minutesInput(hint = "xx.x")
-        val latHemi = hemisphereButton(if (existingLatDm?.positive == false) "S" else "N", "N", "S")
-        existingLatDm?.let {
+        val latDeg = degreesInput(maxLength = 2, hint = "dd")
+        val latMin = minutesInput(hint = "mm.m")
+        val latHemi = hemisphereButton(if (latDm?.positive == false) "S" else "N", "N", "S")
+        latDm?.let {
             latDeg.setText(it.degrees.toString())
-            latMin.setText("%.1f".format(it.minutes))
+            latMin.setText("%.1f".format(java.util.Locale.US, it.minutes))
         }
         autoAdvance(latDeg, latMin, maxLength = 2)
+        card.addView(coordinateRow("Lat", latDeg, latMin, latHemi))
 
-        val latRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        latRow.addView(TextView(this).apply { text = "Lat =" }, LinearLayout.LayoutParams(dp(LABEL_DP), LinearLayout.LayoutParams.WRAP_CONTENT))
-        latRow.addView(latDeg)
-        latRow.addView(TextView(this).apply { text = "-" })
-        latRow.addView(latMin)
-        // Spacer pushes the N/S and E/W buttons to the right edge, in one column with Clear.
-        latRow.addView(android.view.View(this), LinearLayout.LayoutParams(0, 1, 1f))
-        latRow.addView(latHemi, LinearLayout.LayoutParams(dp(BUTTON_DP), LinearLayout.LayoutParams.WRAP_CONTENT))
-        container.addView(latRow)
-
-        val lonDeg = degreesInput(maxLength = 3, hint = "yyy")
-        val lonMin = minutesInput(hint = "yy.y")
-        val lonHemi = hemisphereButton(if (existingLonDm?.positive == false) "W" else "E", "E", "W")
-        existingLonDm?.let {
+        val lonDeg = degreesInput(maxLength = 3, hint = "ddd")
+        val lonMin = minutesInput(hint = "mm.m")
+        val lonHemi = hemisphereButton(if (lonDm?.positive == false) "W" else "E", "E", "W")
+        lonDm?.let {
             lonDeg.setText(it.degrees.toString())
-            lonMin.setText("%.1f".format(it.minutes))
+            lonMin.setText("%.1f".format(java.util.Locale.US, it.minutes))
         }
         autoAdvance(lonDeg, lonMin, maxLength = 3)
+        card.addView(coordinateRow("Lon", lonDeg, lonMin, lonHemi))
 
-        val lonRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        lonRow.addView(TextView(this).apply { text = "Lon =" }, LinearLayout.LayoutParams(dp(LABEL_DP), LinearLayout.LayoutParams.WRAP_CONTENT))
-        lonRow.addView(lonDeg)
-        lonRow.addView(TextView(this).apply { text = "-" })
-        lonRow.addView(lonMin)
-        // Spacer pushes the N/S and E/W buttons to the right edge, in one column with Clear.
-        lonRow.addView(android.view.View(this), LinearLayout.LayoutParams(0, 1, 1f))
-        lonRow.addView(lonHemi, LinearLayout.LayoutParams(dp(BUTTON_DP), LinearLayout.LayoutParams.WRAP_CONTENT))
-        container.addView(lonRow)
+        val row = WaypointRow(card, title, latDeg, latMin, latHemi, lonDeg, lonMin, lonHemi)
+        deleteBtn.setOnClickListener { onDeleteClicked(row) }
+        return row
+    }
 
-        val waypointRow = WaypointRow(latDeg, latMin, latHemi, lonDeg, lonMin, lonHemi)
-        clearRowBtn.setOnClickListener { clearRow(waypointRow) }
-        rows.add(waypointRow)
-        return container
+    private fun coordinateRow(label: String, degrees: EditText, minutes: EditText, hemisphere: Button): LinearLayout {
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        row.addView(TextView(this).apply { text = label }, LinearLayout.LayoutParams(dp(LABEL_DP), LinearLayout.LayoutParams.WRAP_CONTENT))
+        row.addView(degrees)
+        row.addView(TextView(this).apply { text = "°" })
+        row.addView(minutes)
+        row.addView(TextView(this).apply { text = "'" })
+        // The spacer pushes N/S and E/W to the right edge, in one column with Delete.
+        row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        row.addView(hemisphere, LinearLayout.LayoutParams(dp(BUTTON_DP), LinearLayout.LayoutParams.WRAP_CONTENT))
+        return row
     }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
-
-    private fun clearRow(row: WaypointRow) {
-        row.latDeg.setText("")
-        row.latMin.setText("")
-        row.latHemi.text = "N"
-        row.lonDeg.setText("")
-        row.lonMin.setText("")
-        row.lonHemi.text = "E"
-    }
 
     private fun degreesInput(maxLength: Int, hint: String): EditText = EditText(this).apply {
         this.hint = hint
@@ -216,7 +292,7 @@ class AreaWaypointActivity : Activity() {
         setEms(4)
     }
 
-    /** Toggles between the two hemisphere letters on tap -- e.g. "N" <-> "S". */
+    /** Changes between the two hemisphere letters on each press: N to S, E to W. */
     private fun hemisphereButton(initial: String, positiveLabel: String, negativeLabel: String): Button =
         Button(this).apply {
             text = initial
@@ -225,17 +301,14 @@ class AreaWaypointActivity : Activity() {
             }
         }
 
-    /** Jumps focus straight to the minutes field once degrees reaches its
-     * max length, so the user never has to manually tab/tap over -- per
-     * the operator's explicit ask, no "-" to type either (that's just
-     * static display text between the two fields). */
+    /** Moves on to the minutes as soon as the degrees are full, so there is nothing to tap between them. */
     private fun autoAdvance(degreesField: EditText, minutesField: EditText, maxLength: Int) {
         degreesField.addTextChangedListener(
             object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
                 override fun afterTextChanged(s: Editable?) {
-                    if ((s?.length ?: 0) >= maxLength) {
+                    if ((s?.length ?: 0) >= maxLength && degreesField.hasFocus()) {
                         minutesField.requestFocus()
                     }
                 }
@@ -244,43 +317,48 @@ class AreaWaypointActivity : Activity() {
     }
 
     private fun onSaveClicked() {
-        val points = arrayOfNulls<AreaPoint>(AreaStore.MAX_POINTS)
-
-        for ((index, row) in rows.withIndex()) {
+        val points = ArrayList<AreaPoint>()
+        for ((index, row) in list.items.withIndex()) {
             val latDegText = row.latDeg.text.toString().trim()
             val lonDegText = row.lonDeg.text.toString().trim()
+            val latMinText = row.latMin.text.toString().trim()
+            val lonMinText = row.lonMin.text.toString().trim()
 
-            // A row counts as "filled" only if both lat and lon degrees are
-            // present -- otherwise it's treated as blank/skipped, even if
-            // one half was partially typed.
-            if (latDegText.isEmpty() && lonDegText.isEmpty()) continue
+            // A waypoint with nothing typed in it is simply left out.
+            if (latDegText.isEmpty() && lonDegText.isEmpty() && latMinText.isEmpty() && lonMinText.isEmpty()) continue
 
-            val pointNumber = index + 1
             val latDeg = latDegText.toIntOrNull()
-            val latMin = row.latMin.text.toString().trim().toDoubleOrNull() ?: 0.0
+            val latMin = if (latMinText.isEmpty()) 0.0 else latMinText.toDoubleOrNull()
             val lonDeg = lonDegText.toIntOrNull()
-            val lonMin = row.lonMin.text.toString().trim().toDoubleOrNull() ?: 0.0
+            val lonMin = if (lonMinText.isEmpty()) 0.0 else lonMinText.toDoubleOrNull()
 
-            if (latDeg == null || lonDeg == null || !Coordinates.isValidLat(latDeg, latMin) ||
-                !Coordinates.isValidLon(lonDeg, lonMin)
+            if (latDeg == null || lonDeg == null || latMin == null || lonMin == null ||
+                !Coordinates.isValidLat(latDeg, latMin) || !Coordinates.isValidLon(lonDeg, lonMin)
             ) {
-                Toast.makeText(this, "Point #$pointNumber has an invalid lat/lon -- fix or clear it.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "Waypoint ${index + 1}: check the latitude and longitude.", Toast.LENGTH_LONG).show()
+                scroll.post { scroll.smoothScrollTo(0, row.card.top) }
                 return
             }
 
-            val lat = Coordinates.degMinToDecimal(latDeg, latMin, row.latHemi.text == "N")
-            val lon = Coordinates.degMinToDecimal(lonDeg, lonMin, row.lonHemi.text == "E")
-            points[index] = AreaPoint(lat, lon)
+            points.add(
+                AreaPoint(
+                    Coordinates.degMinToDecimal(latDeg, latMin, row.latHemi.text == "N"),
+                    Coordinates.degMinToDecimal(lonDeg, lonMin, row.lonHemi.text == "E"),
+                ),
+            )
         }
 
-        areaStore.save(points.toList())
+        areaStore.save(points)
+        Toast.makeText(this, if (points.size == 1) "Route saved: 1 waypoint." else "Route saved: ${points.size} waypoints.", Toast.LENGTH_SHORT).show()
         setResult(RESULT_OK)
         finish()
     }
 
     companion object {
+        private const val STATE_ROWS = "rows"
         private const val BUTTON_DP = 88
-        private const val LABEL_DP = 56
-        private val MUTED_ORANGE = android.graphics.Color.rgb(201, 123, 74)
+        private const val LABEL_DP = 44
+        private val MUTED_ORANGE = Color.rgb(201, 123, 74)
+        private val TEAL_BAR = Color.rgb(0, 105, 92)
     }
 }
