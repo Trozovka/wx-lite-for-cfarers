@@ -41,10 +41,6 @@ data class WxlFile(
 ) {
     fun pointAt(row: Int, col: Int): GridPoint = points[row * nLon + col]
 
-    /** 2D pressure grid, row-major — the shape Isobars/PressureCenters expect. */
-    fun pressureGrid(): Array<DoubleArray> =
-        Array(nLat) { row -> DoubleArray(nLon) { col -> pointAt(row, col).pressureHpa.toDouble() } }
-
     /** Converts a grid row/col to real lat/lon — needed to compare
      * positions across two different hours' files, whose grids can be at
      * different resolutions (finer for days 1-3, coarser for days 4-10),

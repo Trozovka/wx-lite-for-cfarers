@@ -18,7 +18,12 @@
     manifest rather than fighting a shared declaration here.
     -->
     <application>
-        <activity android:name="com.trozovka.wxlite.AreaWaypointActivity" android:exported="false" />
+        <!-- configChanges: a turn of the phone does not restart the route screen (its list fits both ways),
+             so what is being typed, the keyboard and the Undo bar stay as they are. -->
+        <activity
+            android:name="com.trozovka.wxlite.AreaWaypointActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard"
+            android:exported="false" />
     </application>
 
 </manifest>

@@ -38,12 +38,12 @@ class ChartRendererTest {
     private fun view(width: Float, height: Float, lat: Double, lon: Double, scale: Double) = ChartView(
         width, height,
         MapTransform(scale, 0.0, 0.0).centeredOn(lon, -lat, width.toDouble(), height.toDouble()).keptOnWorld(width.toDouble(), height.toDouble()),
-        topInset = 150f, bottomInset = 120f, density = 1f,
+        density = 1f,
     )
 
     private fun content(model: ChartModel?, any: Boolean = model != null, route: List<AreaPoint> = emptyList(), tracks: List<LowTrack> = emptyList(),
-                        storms: List<StormPath> = emptyList()) =
-        ChartContent(model, any, 6, tracks, storms, route, emptyList(), ChartPalette.DAY)
+                        storms: List<StormPath> = emptyList(), legendOpen: Boolean = false, progress: String? = null) =
+        ChartContent(model, any, 6, tracks, storms, route, emptyList(), ChartPalette.DAY, legendOpen, progress)
 
     /** A busy made-up chart: lows and highs close together, a long route with many waypoints. */
     private fun busyModel(): ChartModel {
@@ -113,6 +113,63 @@ class ChartRendererTest {
         assertEquals(listOf("No weather here.", "Press Download weather."), ChartRenderer.messageFor(c, 10.0, 130.0 + 360.0))
         assertEquals(listOf("No weather north of 60 N."), ChartRenderer.messageFor(c, 70.0, 80.0))
         assertEquals(listOf("No weather south of 60 S."), ChartRenderer.messageFor(c, -70.0, 80.0))
+    }
+
+    @Test
+    fun `while a download runs and there is no weather yet the chart shows how far it is`() {
+        val c = content(null, any = false, progress = "Downloading weather: 3 of 120 files")
+        assertEquals(listOf("Downloading weather: 3 of 120 files"), ChartRenderer.messageFor(c, 10.0, 100.0))
+        val r = Recorder()
+        ChartRenderer.draw(r, view(400f, 800f, 10.0, 100.0, 15.0), c)
+        assertTrue(r.texts.any { it.text == "Downloading weather: 3 of 120 files" })
+        assertTrue(r.texts.none { it.text == "Press Download weather." })
+        // with weather on the chart the progress stays in the status line only
+        val f = WeatherField.of(listOf(TestFields.tile(0, 60) { _, _ -> 1010f }))!!
+        assertNull(ChartRenderer.messageFor(content(ChartModel.build(f), progress = "Downloading weather: 3 of 120 files"), 10.0, 80.0))
+    }
+
+    @Test
+    fun `the legend is a small button, a tap opens the box, a tap on the box or the button closes it`() {
+        val model = busyModel()
+        for ((w, h) in listOf(400f to 520f, 840f to 300f)) {      // upright and sideways chart boxes at 1 pixel per dp
+            val v = view(w, h, 10.0, 60.0, 8.0)
+            val closed = Recorder()
+            ChartRenderer.draw(closed, v, content(model))
+            assertTrue(closed.texts.any { it.text == "Legend" })
+            assertTrue("legend rows show while closed", closed.texts.none { it.text.startsWith("Low: under") })
+            val open = Recorder()
+            ChartRenderer.draw(open, v, content(model, legendOpen = true))
+            assertTrue(open.texts.any { it.text.startsWith("Low: under") } && open.texts.any { it.text == "Legend" })
+
+            val button = ChartRenderer.legendButtonBox(closed, v)
+            val box = ChartRenderer.legendBox(closed, v)
+            // the button is in the bottom left corner, inside the chart box, and finger sized
+            assertTrue(button[0] >= 0f && button[3] <= h && button[1] > h * 0.75f && button[2] < w / 2f)
+            assertTrue(button[3] - button[1] >= 28f)
+            // the open box sits above the button, inside the chart box, and is small: under 30 % of the height sideways
+            assertTrue(box[3] <= button[1] && box[1] >= 0f && box[2] <= w)
+            assertTrue("legend ${box[3] - box[1]} of $h", box[3] - box[1] <= h * 0.3f)
+
+            val bx = (button[0] + button[2]) / 2f; val by = (button[1] + button[3]) / 2f
+            val lx = (box[0] + box[2]) / 2f; val ly = (box[1] + box[3]) / 2f
+            assertTrue(ChartRenderer.isLegendTap(closed, v, open = false, x = bx, y = by))      // button opens
+            assertTrue(ChartRenderer.isLegendTap(closed, v, open = true, x = bx, y = by))       // button closes
+            assertTrue(ChartRenderer.isLegendTap(closed, v, open = true, x = lx, y = ly))       // box closes
+            assertFalse("a tap where the closed legend would be is a tap on the chart", ChartRenderer.isLegendTap(closed, v, open = false, x = lx, y = ly))
+            assertFalse(ChartRenderer.isLegendTap(closed, v, open = true, x = w - 5f, y = 5f))
+        }
+    }
+
+    @Test
+    fun `header box and legend button are inside the chart box, upright and sideways`() {
+        val model = busyModel()
+        for ((w, h) in listOf(411f to 526f, 838f to 297f)) {       // the A54 chart boxes in dp
+            val r = Recorder()
+            ChartRenderer.draw(r, view(w, h, 10.0, 60.0, MapTransform.minScaleFor(w.toDouble(), h.toDouble())), content(model))
+            for (t in r.texts.filter { it.text.startsWith("VALID") || it.text.startsWith("SURFACE") || it.text == "Legend" }) {
+                assertTrue("'${t.text}' outside the box $w x $h", t.left >= 0f && t.right <= w && t.top >= 0f && t.bottom <= h)
+            }
+        }
     }
 
     @Test

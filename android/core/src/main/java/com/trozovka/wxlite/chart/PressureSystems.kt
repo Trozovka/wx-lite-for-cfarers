@@ -2,6 +2,8 @@ package com.trozovka.wxlite.chart
 
 import kotlin.math.roundToInt
 
+enum class CenterType { HIGH, LOW }
+
 /** A high or a low on the joined grid. [beyondEdge] = a low whose centre lies north of 60 N or south of 60 S. */
 data class PressureSystem(
     val type: CenterType,

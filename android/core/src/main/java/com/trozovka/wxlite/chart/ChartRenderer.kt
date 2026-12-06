@@ -60,7 +60,10 @@ class ChartContent(
     val route: List<AreaPoint>,
     val land: List<LandShape>,
     val palette: ChartPalette,
-    val showLegend: Boolean = true,
+    /** true = the legend box is open; false = only the small Legend button shows. */
+    val legendOpen: Boolean = false,
+    /** While a download runs: its progress in words ("Downloading weather: 3 of 10 files"). */
+    val progress: String? = null,
 )
 
 /**
@@ -137,7 +140,9 @@ object ChartRenderer {
         val headerW = (header.maxOfOrNull { s.textWidth(it, headerSize) } ?: 0f) + headerPad * 2
         val headerH = header.size * (headerSize + 4f * d) + headerPad
         if (header.isNotEmpty()) placer.reserve(headerLeft, headerTop, headerLeft + headerW, headerTop + headerH)
-        val legendBox = if (c.showLegend && model != null) legendBox(s, v) else null
+        val legendButton = if (model != null) legendButtonBox(s, v) else null
+        val legendBox = if (c.legendOpen && model != null) legendBox(s, v) else null
+        legendButton?.let { placer.reserve(it[0], it[1], it[2], it[3]) }
         legendBox?.let { placer.reserve(it[0], it[1], it[2], it[3]) }
         // the crosshair
         placer.reserve(v.width / 2f - 10f * d, v.height / 2f - 10f * d, v.width / 2f + 10f * d, v.height / 2f + 10f * d)
@@ -175,6 +180,11 @@ object ChartRenderer {
             }
         }
         legendBox?.let { drawLegend(s, v, pal, it) }
+        legendButton?.let {
+            s.rect(it[0], it[1], it[2], it[3], pal.box, fill = true)
+            s.rect(it[0], it[1], it[2], it[3], pal.route, fill = false, width = 1.2f * d)
+            s.text(LEGEND_BUTTON, (it[0] + it[2]) / 2f, (it[1] + it[3]) / 2f + LEGEND_BUTTON_SIZE * d * 0.36f, LEGEND_BUTTON_SIZE * d, pal.route, ALIGN_CENTRE, true)
+        }
         drawCrosshair(s, v, pal)
         drawMessage(s, v, c)
     }
@@ -789,21 +799,41 @@ object ChartRenderer {
         "Wind from. Long feather 10 kt",
     )
 
-    private fun legendBox(s: ChartSurface, v: ChartView): FloatArray {
+    /** The small Legend button: bottom left of the chart. Big enough for a finger. */
+    fun legendButtonBox(s: ChartSurface, v: ChartView): FloatArray {
         val d = v.density
-        val size = 9.5f * d
-        val rowH = 15f * d
-        val w = 62f * d + legendRows().maxOf { s.textWidth(it, size, false) } + 10f * d
-        val h = rowH * legendRows().size + 8f * d
+        val w = s.textWidth(LEGEND_BUTTON, LEGEND_BUTTON_SIZE * d) + 20f * d
+        val h = 30f * d
         val left = 6f * d
         val bottom = v.height - v.bottomInset - 6f * d
         return floatArrayOf(left, bottom - h, left + w, bottom)
     }
 
+    /** The legend box when open: just above the button. */
+    fun legendBox(s: ChartSurface, v: ChartView): FloatArray {
+        val d = v.density
+        val size = LEGEND_TEXT_SIZE * d
+        val rowH = LEGEND_ROW * d
+        val w = 62f * d + legendRows().maxOf { s.textWidth(it, size, false) } + 10f * d
+        val h = rowH * legendRows().size + 8f * d
+        val left = 6f * d
+        val bottom = legendButtonBox(s, v)[1] - 4f * d
+        return floatArrayOf(left, bottom - h, left + w, bottom)
+    }
+
+    /**
+     * True when a tap at ([x], [y]) is for the legend: on the button (opens or closes it) or, when the
+     * legend is open, on its box (closes it). Anything else is a tap on the chart.
+     */
+    fun isLegendTap(s: ChartSurface, v: ChartView, open: Boolean, x: Float, y: Float): Boolean {
+        fun inside(b: FloatArray) = x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3]
+        return inside(legendButtonBox(s, v)) || (open && inside(legendBox(s, v)))
+    }
+
     private fun drawLegend(s: ChartSurface, v: ChartView, pal: ChartPalette, box: FloatArray) {
         val d = v.density
-        val size = 9.5f * d
-        val rowH = 15f * d
+        val size = LEGEND_TEXT_SIZE * d
+        val rowH = LEGEND_ROW * d
         s.rect(box[0], box[1], box[2], box[3], pal.box, fill = true)
         s.rect(box[0], box[1], box[2], box[3], pal.coast, fill = false, width = 1f * d)
         val sx = box[0] + 6f * d          // where the sample starts
@@ -846,7 +876,12 @@ object ChartRenderer {
 
     /** The words shown under the crosshair when there is nothing to read there, or null. */
     fun messageFor(c: ChartContent, centreLat: Double, centreLon: Double): List<String>? {
-        val model = c.model ?: return if (c.anyWeather) listOf("No weather for this time.") else listOf("No weather on the phone.", "Press Download weather.")
+        val model = c.model ?: return when {
+            c.anyWeather -> listOf("No weather for this time.")
+            // a download is running: say how far it is, not "press Download"
+            c.progress != null -> listOf(c.progress)
+            else -> listOf("No weather on the phone.", "Press Download weather.")
+        }
         if (centreLat > WeatherField.LAT_MAX) return listOf("No weather north of 60 N.")
         if (centreLat < WeatherField.LAT_MIN) return listOf("No weather south of 60 S.")
         val f = model.field
@@ -871,6 +906,10 @@ object ChartRenderer {
 
     /** Below this zoom (dp per degree) the chart shows a whole ocean or more and keeps to the main marks. */
     private const val FAR_OUT_DP_PER_DEGREE = 7.0
+    private const val LEGEND_BUTTON = "Legend"
+    private const val LEGEND_BUTTON_SIZE = 12f
+    private const val LEGEND_TEXT_SIZE = 8.5f
+    private const val LEGEND_ROW = 13.5f
     private const val LOW_TRACK_STEPS = 4
     private const val LOW_TRACK_HOURS = 48
 }

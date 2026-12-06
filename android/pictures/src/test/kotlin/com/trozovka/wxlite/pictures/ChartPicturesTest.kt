@@ -29,15 +29,15 @@ class ChartPicturesTest {
     private val out = File("build/chart-pictures")
     private val land = SampleWeather.land()
 
-    // A phone like the Galaxy A54: 1080 x 2340, 2.625 pixels per dp; the panel and the bar cover top and bottom.
+    // A phone like the Galaxy A54 (1080 x 2340, 2.625 pixels per dp). The chart has the box between the
+    // solid top panel and the bottom bar: upright 2340 - 460 (panel) - 290 (bar) - about 210 (system bars)
+    // = 1080 x 1380; sideways 1080 - 110 - 110 - about 80 = 780 high, about 2200 wide.
     private val density = 2.625f
-    private val topInset = 380f
-    private val bottomInset = 330f
 
     private fun render(
         name: String, book: WeatherBook?, step: Int, width: Int, height: Int, centreLat: Double, centreLon: Double,
         dpPerDegree: Double?, night: Boolean = false, route: List<AreaPoint> = emptyList(), storms: List<Storm> = emptyList(),
-        landscape: Boolean = false,
+        landscape: Boolean = false, legendOpen: Boolean = false, progress: String? = null,
     ): AwtSurface {
         val min = MapTransform.minScaleFor(width.toDouble(), height.toDouble())
         val scale = dpPerDegree?.let { maxOf(it * density, min) } ?: min
@@ -49,7 +49,7 @@ class ChartPicturesTest {
         val surface = AwtSurface(width, height)
         ChartRenderer.draw(
             surface,
-            ChartView(width.toFloat(), height.toFloat(), transform, if (landscape) 150f else topInset, if (landscape) 200f else bottomInset, density),
+            ChartView(width.toFloat(), height.toFloat(), transform, density = density),
             ChartContent(
                 model = model,
                 anyWeather = book != null && !book.index.isEmpty,
@@ -59,6 +59,8 @@ class ChartPicturesTest {
                 route = route,
                 land = land,
                 palette = if (night) ChartPalette.NIGHT else ChartPalette.DAY,
+                legendOpen = legendOpen,
+                progress = progress,
             ),
         )
         surface.save(File(out, "$name.png"))
@@ -69,20 +71,25 @@ class ChartPicturesTest {
     fun `small picture from the weather files kept with the tests`() {
         val book = SampleWeather.book(SampleWeather.bundled)
         assertTrue("sample weather missing", book.index.times.size >= 2)
-        val s = render("sample-north-atlantic", book, 0, 1080, 2340, 45.0, -30.0, 9.0)
+        val s = render("sample-north-atlantic", book, 0, 1080, 1380, 45.0, -30.0, 9.0)
         assertTrue("isobar numbers are drawn", s.texts.any { it.toIntOrNull() in 940..1060 })
         assertTrue("the header is drawn", s.texts.any { it.startsWith("VALID ") })
         // not one flat colour: land, sea and lines are all there
         val colours = HashSet<Int>()
-        for (y in 400 until 2000 step 7) for (x in 0 until 1080 step 7) colours.add(s.image.getRGB(x, y))
+        for (y in 100 until 1300 step 7) for (x in 0 until 1080 step 7) colours.add(s.image.getRGB(x, y))
+        assertTrue("the Legend button is drawn, the legend itself is closed", "Legend" in s.texts && s.texts.none { it.startsWith("Low: under") })
         assertTrue("picture looks empty", colours.size > 20)
     }
 
     @Test
     fun `before the first download the chart says what to press`() {
-        val s = render("empty-first-start", null, 0, 1080, 2340, 10.0, 100.0, 15.0)
+        val s = render("empty-first-start", null, 0, 1080, 1380, 10.0, 100.0, 15.0)
         assertTrue(s.texts.contains("No weather on the phone."))
         assertTrue(s.texts.contains("Press Download weather."))
+        assertTrue("no Legend button without weather", "Legend" !in s.texts)
+        val d = render("empty-downloading", null, 0, 1080, 1380, 10.0, 100.0, 15.0, progress = "Downloading weather: 12 of 120 files")
+        assertTrue(d.texts.contains("Downloading weather: 12 of 120 files"))
+        assertTrue("Press Download weather." !in d.texts)
     }
 
     @Test
@@ -94,18 +101,18 @@ class ChartPicturesTest {
         val bertrand = listOf(Storm("jtwc-sh0527", "Bertrand", "TC", 968, -5.1, 84.2))
         val route = listOf(AreaPoint(1.2, 103.8), AreaPoint(5.8, 95.0), AreaPoint(5.9, 80.5), AreaPoint(12.0, 51.5), AreaPoint(12.6, 43.4), AreaPoint(29.9, 32.5))
 
-        render("01-world-portrait-day", world1, 1, 1080, 2340, 0.0, 80.0, null, storms = bertrand, route = route)
-        render("02-world-landscape-day", world1, 1, 2340, 1080, 0.0, 80.0, null, storms = bertrand, route = route, landscape = true)
-        render("03-route-indian-ocean-day", world10, 1, 1080, 2340, 2.0, 84.0, 15.0, storms = bertrand, route = route)
-        render("04-route-indian-ocean-later-48h", world10, 8, 1080, 2340, 2.0, 84.0, 15.0, storms = bertrand, route = route)
-        render("05-route-indian-ocean-night", world10, 1, 1080, 2340, 2.0, 84.0, 15.0, night = true, storms = bertrand, route = route)
+        render("01-world-portrait-day", world1, 1, 1080, 1380, 0.0, 80.0, null, storms = bertrand, route = route)
+        render("02-world-landscape-day", world1, 1, 2200, 780, 0.0, 80.0, null, storms = bertrand, route = route, landscape = true)
+        render("03-route-indian-ocean-day", world10, 1, 1080, 1380, 2.0, 84.0, 15.0, storms = bertrand, route = route)
+        render("04-route-indian-ocean-later-48h", world10, 8, 1080, 1380, 2.0, 84.0, 15.0, storms = bertrand, route = route)
+        render("05-route-indian-ocean-night", world10, 1, 1080, 1380, 2.0, 84.0, 15.0, night = true, storms = bertrand, route = route)
         for ((i, step) in listOf(1, 3, 5).withIndex()) {
-            render("06-north-atlantic-step${i + 1}", world10, step, 1080, 2340, 50.0, -30.0, 11.0)
+            render("06-north-atlantic-step${i + 1}", world10, step, 1080, 1380, 50.0, -30.0, 11.0)
         }
-        render("07-north-pacific-night", world10, 1, 1080, 2340, 45.0, 175.0, 11.0, night = true)
-        render("08-southern-ocean-across-180", world10, 1, 2340, 1080, -45.0, 178.0, 9.0, landscape = true)
-        render("09-zoomed-in", world10, 1, 1080, 2340, 52.0, -20.0, 40.0)
-        render("10-day-6-coarser-grid", world10, 18, 1080, 2340, 50.0, -30.0, 11.0)
+        render("07-north-pacific-night", world10, 1, 1080, 1380, 45.0, 175.0, 11.0, night = true)
+        render("08-southern-ocean-across-180", world10, 1, 2200, 780, -45.0, 178.0, 9.0, landscape = true)
+        render("09-zoomed-in", world10, 1, 1080, 1380, 52.0, -20.0, 40.0)
+        render("10-day-6-coarser-grid", world10, 18, 1080, 1380, 50.0, -30.0, 11.0)
         // the same cyclone with the warning centre's own forecast positions (JTWC warning 008, 6 December 2026),
         // as the storm file will carry them once the weather job with forecast tracks is published
         val day = 86400L; val t0 = 1796536800L      // 2026-12-06 06 UTC
@@ -114,12 +121,14 @@ class ChartPicturesTest {
             StormFix(t0 + day * 3 / 2, -5.5, 82.4, 95), StormFix(t0 + day * 2, -6.1, 81.7, 105), StormFix(t0 + day * 5 / 2, -6.7, 81.1, 110),
             StormFix(t0 + day * 3, -7.4, 80.4, 110),
         )))
-        render("13-cyclone-official-track", world10, 1, 1080, 2340, -4.0, 82.0, 34.0, storms = official, route = route)
-        render("14-cyclone-official-track-later-36h", world10, 6, 1080, 2340, -4.0, 82.0, 34.0, storms = official, route = route)
-        render("15-route-landscape-night", world10, 1, 2340, 1080, 6.0, 84.0, 13.0, night = true, storms = bertrand, route = route, landscape = true)
+        render("13-cyclone-official-track", world10, 1, 1080, 1380, -4.0, 82.0, 34.0, storms = official, route = route)
+        render("14-cyclone-official-track-later-36h", world10, 6, 1080, 1380, -4.0, 82.0, 34.0, storms = official, route = route)
+        render("15-route-landscape-night", world10, 1, 2200, 780, 6.0, 84.0, 13.0, night = true, storms = bertrand, route = route, landscape = true)
+        render("16-legend-open-portrait", world10, 1, 1080, 1380, 2.0, 84.0, 15.0, storms = bertrand, route = route, legendOpen = true)
+        render("17-legend-open-landscape", world1, 1, 2200, 780, 0.0, 80.0, null, storms = bertrand, route = route, landscape = true, legendOpen = true)
         val routeTiles = Tiles.tilesForRoute(route.map { Pair(it.lat, it.lon) }).toSet()
         val partial = SampleWeather.book(dir, maxHour = 24, tiles = routeTiles)
-        render("11-route-only-download", partial, 1, 1080, 2340, 15.0, 70.0, 6.0, storms = bertrand, route = route)
-        render("12-route-only-no-weather-here", partial, 1, 1080, 2340, 40.0, -30.0, 15.0, storms = bertrand, route = route)
+        render("11-route-only-download", partial, 1, 1080, 1380, 15.0, 70.0, 6.0, storms = bertrand, route = route)
+        render("12-route-only-no-weather-here", partial, 1, 1080, 1380, 40.0, -30.0, 15.0, storms = bertrand, route = route)
     }
 }

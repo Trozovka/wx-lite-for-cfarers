@@ -56,15 +56,12 @@ class MapCanvasView @JvmOverloads constructor(
     var nightMode: Boolean = false
         set(value) { field = value; invalidate() }
 
-    var showLegend: Boolean = true
+    /** The legend box is open (true) or only its small button shows (false). A tap on the button changes it. */
+    var legendOpen: Boolean = false
         set(value) { field = value; invalidate() }
 
-    /** Height of the panel over the top of the chart, so labels go below it. */
-    var topInsetPx: Float = 0f
-        set(value) { field = value; invalidate() }
-
-    /** Height of the bar over the bottom of the chart. */
-    var bottomInsetPx: Float = 0f
+    /** Shown on the chart while a download runs and there is no weather yet. */
+    var progressText: String? = null
         set(value) { field = value; invalidate() }
 
     private val surface = AndroidSurface()
@@ -97,12 +94,12 @@ class MapCanvasView @JvmOverloads constructor(
     }
 
     /**
-     * The part of the chart that can be seen between the top panel and the bottom bar:
-     * south, north, west, east. West and east may run on past 180 (the chart repeats).
+     * The part of the world in the chart box: south, north, west, east.
+     * West and east may run on past 180 (the chart repeats).
      */
     fun visibleBounds(): DoubleArray {
-        val (west, northY) = transform.screenToWorld(0.0, topInsetPx.toDouble())
-        val (east, southY) = transform.screenToWorld(width.toDouble(), (height - bottomInsetPx).toDouble())
+        val (west, northY) = transform.screenToWorld(0.0, 0.0)
+        val (east, southY) = transform.screenToWorld(width.toDouble(), height.toDouble())
         return doubleArrayOf(-southY, -northY, west, east)
     }
 
@@ -137,13 +134,15 @@ class MapCanvasView @JvmOverloads constructor(
         onViewportChanged?.invoke()
     }
 
+    private fun chartView() = ChartView(width.toFloat(), height.toFloat(), transform, density = density)
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         if (width == 0 || height == 0) return
         surface.canvas = canvas
         ChartRenderer.draw(
             surface,
-            ChartView(width.toFloat(), height.toFloat(), transform, topInsetPx, bottomInsetPx, density),
+            chartView(),
             ChartContent(
                 model = model,
                 anyWeather = anyWeather,
@@ -153,7 +152,8 @@ class MapCanvasView @JvmOverloads constructor(
                 route = route,
                 land = land,
                 palette = if (nightMode) ChartPalette.NIGHT else ChartPalette.DAY,
-                showLegend = showLegend,
+                legendOpen = legendOpen,
+                progress = progressText,
             ),
         )
         surface.canvas = null
@@ -182,6 +182,15 @@ class MapCanvasView @JvmOverloads constructor(
 
     private inner class PanListener : GestureDetector.SimpleOnGestureListener() {
         override fun onDown(e: MotionEvent): Boolean = true
+
+        override fun onSingleTapUp(e: MotionEvent): Boolean {
+            // a tap on the Legend button, or on the open legend, opens or closes it
+            if (model != null && ChartRenderer.isLegendTap(surface, chartView(), legendOpen, e.x, e.y)) {
+                legendOpen = !legendOpen
+                playSoundEffect(android.view.SoundEffectConstants.CLICK)
+            }
+            return true
+        }
 
         override fun onScroll(e1: MotionEvent?, e2: MotionEvent, distanceX: Float, distanceY: Float): Boolean {
             // The distance is how far the finger moved since the last call, opposite to how the chart should move.

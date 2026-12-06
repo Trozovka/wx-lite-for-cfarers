@@ -11,8 +11,8 @@ import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.Button
-import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -23,7 +23,9 @@ import com.trozovka.wxlite.chart.LandShape
 import com.trozovka.wxlite.map.CoastlineData
 import com.trozovka.wxlite.chart.StormTracks
 import com.trozovka.wxlite.data.AreaStore
+import com.trozovka.wxlite.data.DownloadChoices
 import com.trozovka.wxlite.data.DownloadPlan
+import com.trozovka.wxlite.data.UpdateLink
 import com.trozovka.wxlite.data.ForecastRepository
 import com.trozovka.wxlite.data.ForecastTier
 import com.trozovka.wxlite.data.StatusText
@@ -78,17 +80,7 @@ class MainActivity : Activity() {
         areaStore = AreaStore(this)
         repository = ForecastRepository(applicationContext, tier)
 
-        // The screen is built anew on every turn of the phone, so the layout is chosen once here.
-        val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-
-        val root = FrameLayout(this).apply {
-            // Newer Android draws apps under the system bars; keep content clear of them.
-            fitsSystemWindows = true
-            setBackgroundColor(TEAL_BAR)
-        }
-
         mapView = MapCanvasView(this)
-        root.addView(mapView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         mapView.onViewportChanged = { updateCrosshairLabel() }
         val land = try {
             assets.open("coastline.bin").use { LandShape.of(CoastlineData.parse(it.readBytes())) }
@@ -99,30 +91,69 @@ class MainActivity : Activity() {
         mapView.land = land
         masks = LandMasks(land)
         mapView.nightMode = prefs.getBoolean("chart_night", false)
-        mapView.showLegend = prefs.getBoolean("chart_legend", true)
+
+        buildScreen()
+        showRoute(recenter = true)
+        updateCrosshairLabel()
+        showNoWeatherYet()
+        // A download keeps running when the phone is turned (the screen is built anew): take it over.
+        Running.screen = this
+        if (Running.job != null) {
+            downloadBtn.text = "Stop"
+            progressText = Running.progress
+            mapView.progressText = Running.progress
+        }
+        // After a turn of the phone the weather already opened is used again, at the time that was shown.
+        reloadWeather(keepTime = Kept.timeSeconds, fresh = false)
+    }
+
+    /** A turn of the phone does not restart the screen where the manifest says so: the panels are laid out anew here. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        buildScreen()
+        updateCrosshairLabel()
+        updateTimeControls()
+        updateStatus()
+        if (Running.job != null) downloadBtn.text = "Stop"
+    }
+
+    /**
+     * Lays out the screen for the way the phone is held: the top panel, the chart, the bottom bar, one
+     * under the other. The panels are solid and the chart has the whole space between them to itself,
+     * so nothing of the chart is hidden under a panel. The chart view itself is kept, with all it shows.
+     */
+    private fun buildScreen() {
+        val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            // Newer Android draws apps under the system bars; keep content clear of them.
+            fitsSystemWindows = true
+            setBackgroundColor(TEAL_BAR)
+        }
 
         // Teal header: app name and version, Settings at the top right.
-        val versionName = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "?"
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setBackgroundColor(TEAL_BAR)
-            setPadding(32, if (isLandscape) 6 else 18, 16, if (isLandscape) 6 else 18)
+            setPadding(32, if (isLandscape) 0 else 18, 16, if (isLandscape) 0 else 18)
             addView(TextView(this@MainActivity).apply {
-                text = "${applicationInfo.loadLabel(packageManager)}  v$versionName"
-                setTextColor(Color.WHITE); textSize = 18f; setTypeface(typeface, android.graphics.Typeface.BOLD)
+                text = "${applicationInfo.loadLabel(packageManager)}  v${versionName()}"
+                setTextColor(Color.WHITE); textSize = if (isLandscape) 15f else 18f; setTypeface(typeface, android.graphics.Typeface.BOLD)
             }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            addView(TextView(this@MainActivity).apply {
-                text = "⚙"; textSize = 26f; setTextColor(Color.WHITE); setPadding(24, 0, 24, 0)
-                contentDescription = "Settings"
-                setOnClickListener { showSettingsMenu() }
-            })
+        }
+        val gear = TextView(this).apply {
+            text = "\u2699"; textSize = if (isLandscape) 22f else 26f; setTextColor(Color.WHITE); setPadding(24, 0, 24, 0)
+            contentDescription = "Settings"
+            setOnClickListener { showSettingsMenu() }
         }
 
         val topPanel = LinearLayout(this).apply {
             orientation = if (isLandscape) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
-            setPadding(16, if (isLandscape) 4 else 12, 16, if (isLandscape) 4 else 12)
-            setBackgroundColor(PANEL)
+            gravity = if (isLandscape) Gravity.CENTER_VERTICAL else Gravity.NO_GRAVITY
+            setPadding(16, if (isLandscape) 0 else 12, 16, if (isLandscape) 0 else 12)
+            setBackgroundColor(if (isLandscape) TEAL_BAR else PANEL)
         }
 
         val routeBtn = Button(this).apply {
@@ -133,26 +164,7 @@ class MainActivity : Activity() {
             text = DOWNLOAD_LABEL
             setOnClickListener { onDownloadPressed() }
         }
-        val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        if (isLandscape) {
-            buttons.addView(routeBtn)
-            buttons.addView(downloadBtn)
-            topPanel.addView(buttons)
-        } else {
-            buttons.addView(routeBtn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            buttons.addView(downloadBtn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 2f))
-            topPanel.addView(buttons, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-        }
-
-        statusView = TextView(this).apply { textSize = 13f; setTextColor(ON_DARK); setPadding(8, 4, 8, 4) }
-        if (isLandscape) {
-            topPanel.addView(
-                statusView,
-                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { gravity = Gravity.CENTER_VERTICAL },
-            )
-        } else {
-            topPanel.addView(statusView)
-        }
+        statusView = TextView(this).apply { textSize = if (isLandscape) 12f else 13f; setTextColor(ON_DARK); setPadding(8, 4, 8, 4) }
 
         // First start: what the app is, in two lines, and the way to the steps. Gone once weather is on the phone.
         introView = LinearLayout(this).apply {
@@ -168,26 +180,34 @@ class MainActivity : Activity() {
                 setOnClickListener { showHowTo() }
             }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }
-        if (!isLandscape) topPanel.addView(introView)
 
-        val topBlock = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(header, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-            addView(topPanel, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        if (isLandscape) {
+            // Sideways the screen is short: one thin row holds the buttons, the status line and Settings.
+            topPanel.addView(routeBtn)
+            topPanel.addView(downloadBtn)
+            topPanel.addView(statusView, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            topPanel.addView(gear)
+            root.addView(topPanel, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        } else {
+            header.addView(gear)
+            val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            buttons.addView(routeBtn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            buttons.addView(downloadBtn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 2f))
+            topPanel.addView(buttons, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            topPanel.addView(statusView)
+            topPanel.addView(introView)
+            root.addView(header, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            root.addView(topPanel, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }
-        // Tell the chart how much of it the panel covers, so its labels sit clear of it.
-        topBlock.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ -> mapView.topInsetPx = v.height.toFloat() }
-        root.addView(
-            topBlock,
-            FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT).apply {
-                gravity = Gravity.TOP or Gravity.START
-            },
-        )
+
+        // The chart: all the space between the panels.
+        (mapView.parent as? ViewGroup)?.removeView(mapView)
+        root.addView(mapView, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
 
         // Bottom bar: position under the crosshair, the time shown, Earlier and Later.
         val bottomBar = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(16, if (isLandscape) 4 else 12, 16, if (isLandscape) 6 else 16)
+            setPadding(16, if (isLandscape) 0 else 12, 16, if (isLandscape) 0 else 16)
             setBackgroundColor(PANEL)
         }
         crosshairLabel = TextView(this).apply { textSize = if (isLandscape) 12f else 13f; gravity = Gravity.CENTER; setTextColor(ON_DARK) }
@@ -221,27 +241,12 @@ class MainActivity : Activity() {
             row.addView(nextHourBtn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             bottomBar.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }
-        bottomBar.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ -> mapView.bottomInsetPx = v.height.toFloat() }
-        root.addView(
-            bottomBar,
-            FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT).apply {
-                gravity = Gravity.BOTTOM
-            },
-        )
+        root.addView(bottomBar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
 
         setContentView(root)
-        showRoute(recenter = true)
-        updateCrosshairLabel()
-        showNoWeatherYet()
-        // A download keeps running when the phone is turned (the screen is built anew): take it over.
-        Running.screen = this
-        if (Running.job != null) {
-            downloadBtn.text = "Stop"
-            progressText = Running.progress
-        }
-        // After a turn of the phone the weather already opened is used again, at the time that was shown.
-        reloadWeather(keepTime = Kept.timeSeconds, fresh = false)
     }
+
+    private fun versionName(): String = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "?"
 
     override fun onDestroy() {
         if (Running.screen === this) Running.screen = null
@@ -308,6 +313,11 @@ class MainActivity : Activity() {
                 Kept.book = newBook; Kept.tier = tier; Kept.timeSeconds = time
                 mapView.setTracks(emptyList(), emptyList())
                 mapView.setWeather(model, !index.isEmpty, time?.let { index.forecastHourAt(it) })
+                // The very first time weather is shown the legend is open; after that it waits behind its button.
+                if (model != null && !prefs.getBoolean("legend_shown", false)) {
+                    mapView.legendOpen = true
+                    prefs.edit().putBoolean("legend_shown", true).apply()
+                }
                 updateStatus()
                 updateTimeControls()
             }
@@ -356,8 +366,8 @@ class MainActivity : Activity() {
     private fun updateStatus() {
         val index = book?.index ?: WeatherIndex(emptyList())
         introView.visibility = if (index.isEmpty) View.VISIBLE else View.GONE
-        statusView.text = progressText
-            ?: StatusText.describe(index, repository.note(), System.currentTimeMillis() / 1000L, routeTiles())
+        val status = StatusText.describe(index, repository.note(), System.currentTimeMillis() / 1000L, routeTiles())
+        statusView.text = progressText ?: Kept.lastResult?.let { "$it\n$status" } ?: status
     }
 
     // ---------- download ----------
@@ -368,32 +378,21 @@ class MainActivity : Activity() {
             onDownloadProgress("Stopping after this file")
             return
         }
-        val route = routeTiles()
         val b = mapView.visibleBounds()
-        val screen = Tiles.tilesForBox(b[0], b[1], b[2], b[3])
-        val world = Tiles.all()
-        val choices = ArrayList<Pair<WeatherArea, List<String>>>()
-        if (route.isNotEmpty()) choices.add(WeatherArea.ROUTE to route)
-        if (screen.isNotEmpty()) choices.add(WeatherArea.SCREEN to screen)
-        choices.add(WeatherArea.WORLD to world)
-        val names = choices.map { (area, tiles) ->
-            val size = DownloadPlan.sizeText(DownloadPlan.estimateBytes(tiles.size, tier))
-            when (area) {
-                WeatherArea.ROUTE -> "Your route ($size)"
-                WeatherArea.SCREEN -> "This screen ($size)"
-                WeatherArea.WORLD -> "Whole world ($size)"
-            }
-        }.toTypedArray()
-        // Offered first: what was chosen last time, else the route, else this screen.
-        val last = WeatherArea.ofKey(prefs.getString("download_area", null))
-        var chosen = choices.indexOfFirst { it.first == last }.takeIf { it >= 0 } ?: 0
+        val choices = DownloadChoices(
+            routeTiles(), Tiles.tilesForBox(b[0], b[1], b[2], b[3]), Tiles.all(), tier,
+            WeatherArea.ofKey(prefs.getString("download_area", null)),
+        )
+        var tapped: Int? = null
         AlertDialog.Builder(this)
             .setTitle("Download weather, ${DownloadPlan.daysText(tier)}")
-            .setSingleChoiceItems(names, chosen) { _, which -> chosen = which }
-            .setPositiveButton("Download") { _, _ ->
-                val (area, tiles) = choices[chosen]
-                prefs.edit().putString("download_area", area.key).apply()
-                startDownload(area, tiles)
+            .setSingleChoiceItems(choices.rows.map { it.label }.toTypedArray(), choices.first) { _, which -> tapped = which }
+            .setPositiveButton("Download") { dialog, _ ->
+                // The row is asked from the list itself at this moment, not taken from a remembered tap.
+                val marked = (dialog as? AlertDialog)?.listView?.checkedItemPosition ?: -1
+                val choice = choices.taken(marked, tapped)
+                prefs.edit().putString("download_area", choice.area.key).apply()
+                startDownload(choice.area, choice.tileIds)
             }
             .setNegativeButton("Cancel", null)
             .show()
@@ -402,6 +401,7 @@ class MainActivity : Activity() {
     private fun startDownload(area: WeatherArea, tiles: List<String>) {
         val keepTime = book?.index?.times?.getOrNull(timeIndex)
         downloadBtn.text = "Stop"
+        Kept.lastResult = null
         onDownloadProgress("Downloading weather")
         val main = Handler(Looper.getMainLooper())
         // Answers go to whichever screen is open then (Running.screen), not to this one: it may have been turned.
@@ -427,11 +427,13 @@ class MainActivity : Activity() {
     private fun onDownloadProgress(text: String) {
         Running.progress = text
         progressText = text
+        mapView.progressText = text
         updateStatus()
     }
 
     private fun onDownloadDone(result: ForecastRepository.DownloadResult, area: WeatherArea, keepTime: Long?) {
         progressText = null
+        mapView.progressText = null
         downloadBtn.text = DOWNLOAD_LABEL
         val say = when (result) {
             is ForecastRepository.DownloadResult.Done ->
@@ -439,6 +441,9 @@ class MainActivity : Activity() {
             is ForecastRepository.DownloadResult.Stopped -> "Download stopped. ${result.done} of ${result.total} files are on the phone."
             is ForecastRepository.DownloadResult.Failed -> "Download did not finish. Check the internet and press Download weather again."
         }
+        // Said twice: a short message, and the first line of the status until the next download,
+        // so the answer to the press is still there for someone who looked away.
+        Kept.lastResult = say
         Toast.makeText(this, say, Toast.LENGTH_LONG).show()
         if (result is ForecastRepository.DownloadResult.Done && area == WeatherArea.ROUTE) recenterOnRoute()
         // a fresh forecast opens at the time nearest to now; a cut-off one stays where the user was
@@ -448,11 +453,16 @@ class MainActivity : Activity() {
     // ---------- settings ----------
 
     private fun showSettingsMenu() {
-        val items = arrayOf(
+        // "Check for updates" with the installed version in small letters under it
+        val updates = android.text.SpannableString("Check for updates\nYou have v${versionName()}").apply {
+            val from = indexOf('\n') + 1
+            setSpan(android.text.style.RelativeSizeSpan(0.75f), from, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        val items = arrayOf<CharSequence>(
             "How to use",
             if (mapView.nightMode) "Day chart" else "Night chart",
-            if (mapView.showLegend) "Hide chart legend" else "Show chart legend",
             "Delete downloaded weather",
+            updates,
             "Suggest an improvement",
             "About",
         )
@@ -465,16 +475,26 @@ class MainActivity : Activity() {
                         mapView.nightMode = !mapView.nightMode
                         prefs.edit().putBoolean("chart_night", mapView.nightMode).apply()
                     }
-                    2 -> {
-                        mapView.showLegend = !mapView.showLegend
-                        prefs.edit().putBoolean("chart_legend", mapView.showLegend).apply()
-                    }
-                    3 -> confirmDeleteWeather()
+                    2 -> confirmDeleteWeather()
+                    3 -> checkForUpdates()
                     4 -> suggestImprovement()
                     else -> showAboutDialog()
                 }
             }
             .show()
+    }
+
+    /** Opens the page where a newer version would be, outside the app. The app itself fetches nothing for this. */
+    private fun checkForUpdates() {
+        for (page in UpdateLink.pages(packageName)) {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(page)))
+                return
+            } catch (e: Exception) {
+                // no app for this address: try the next one
+            }
+        }
+        Toast.makeText(this, "No browser found", Toast.LENGTH_LONG).show()
     }
 
     private fun confirmDeleteWeather() {
@@ -495,8 +515,7 @@ class MainActivity : Activity() {
     }
 
     private fun suggestImprovement() {
-        val versionName = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "?"
-        val subject = Uri.encode("${applicationInfo.loadLabel(packageManager)} $versionName")
+        val subject = Uri.encode("${applicationInfo.loadLabel(packageManager)} ${versionName()}")
         val mail = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$EMAIL?subject=$subject"))
         try {
             startActivity(mail)
@@ -534,8 +553,11 @@ READING THE CHART
 - Box at the top left = valid time (UTC).
 - Not shown: weather fronts and waves (not in this data).
 
+LEGEND
+Press LEGEND at the bottom left of the chart to see what the colours and lines mean. Press it again to close.
+
 SETTINGS (top right)
-Day chart or Night chart. Chart legend on or off. Delete downloaded weather. Suggest an improvement.
+Day chart or Night chart. Delete downloaded weather. Check for updates. Suggest an improvement.
 
 GOOD TO KNOW
 - Weather is given from 60 S to 60 N. Waypoints further north or south are kept, but there is no weather there.
@@ -551,8 +573,7 @@ GOOD TO KNOW
 
     private fun showAboutDialog() {
         val tierLabel = if (tier == ForecastTier.PAID) "Pro (10-day forecast)" else "Free (1-day forecast)"
-        val versionName = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "?"
-        val message = "${applicationInfo.loadLabel(packageManager)} v$versionName\n$tierLabel\n\n" +
+        val message = "${applicationInfo.loadLabel(packageManager)} v${versionName()}\n$tierLabel\n\n" +
             "Offline marine weather chart for slow internet at sea. Wind, pressure and tropical cyclones " +
             "from NOAA (GFS model, NHC) and JTWC, drawn on your phone from small data files: no map pictures are downloaded.\n\n" +
             "Made by a Master Mariner for seafarers.\nDeveloper: John Winsome Munar\n" +
@@ -587,6 +608,8 @@ GOOD TO KNOW
         var book: WeatherBook? = null
         var tier: ForecastTier? = null
         var timeSeconds: Long? = null
+        /** What the last download ended with, in words. */
+        var lastResult: String? = null
     }
 
     companion object {
@@ -595,7 +618,7 @@ GOOD TO KNOW
         private const val DOWNLOAD_LABEL = "Download weather"
         private const val EMAIL = "hello@captainmunar.com"
         private val TEAL_BAR = Color.rgb(0, 105, 92)
-        private val PANEL = Color.argb(230, 38, 50, 56)
+        private val PANEL = Color.rgb(38, 50, 56)
         private val ON_DARK = Color.rgb(236, 239, 241)
 
         private const val REQUEST_SET_AREA = 1001
