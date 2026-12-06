@@ -6,9 +6,10 @@
 
 One app, open source (GPLv3). Free with a 1-day forecast. A one-time Pro unlock inside the app gives the 10-day forecast.
 
-It works like a weather fax on your phone: wind (Beaufort force 5 and above), highs and lows with isobars,
-and tropical cyclones worldwide (Atlantic and East/Central Pacific from NHC; West Pacific typhoons, North Indian Ocean and Southern Hemisphere from JTWC). It downloads one small data file (a few hundred KB), not heavy map pictures,
-then works without internet.
+It reads like a surface weather chart: isobars every 4 hPa, highs and lows, wind barbs, gale areas,
+and tropical cyclones worldwide (Atlantic and East/Central Pacific from NHC; West Pacific typhoons, North Indian Ocean and Southern Hemisphere from JTWC).
+Low pressure is coloured, and only low pressure, so you see at a glance where a low or a typhoon is and where it goes as you press Later.
+It downloads small data files (tens to a few hundred KB), not heavy map pictures, then works without internet.
 
 Note: this repo keeps its old name `wx-lite-for-cfarers` on purpose. The app downloads its weather data
 from `trozovka.github.io/wx-lite-for-cfarers/`, and renaming the repo would cut off every installed copy.
@@ -25,18 +26,26 @@ Keywords: marine weather, offline weather, weather fax, GRIB, wind, isobars, hur
 
 At sea, data is limited and every megabyte counts. Normal weather apps assume
 fast internet. This app opens fast, shows the last downloaded weather straight away, and only uses the
-internet when you press **Sync now**.
+internet when you press **Download weather**. The size is shown before the download starts.
 
 ### What it does
 
-- Wind barbs (force 5 and above), highs and lows with central pressure, isobars every 4 hPa,
-  tropical cyclone positions (NHC: Atlantic and East/Central Pacific; JTWC: West Pacific, North Indian Ocean, Southern Hemisphere), movement arrows for lows.
-- Full-screen map you can move and zoom (no map downloads), 1-degree grid, and a crosshair that shows the
-  exact lat/lon under it.
-- Passage-plan area: up to 10 waypoints (degrees and minutes) joined in order, to mark the area of your voyage.
-- Earlier/Later buttons to step through forecast hours, with the valid UTC date and time.
-- Works fully offline after a sync. **Clear cache** frees space or forces a fresh download.
+- Isobars every 4 hPa with the pressure written on them, H and L with central pressure, land shaded.
+- Colour for lows only: yellow under 1000 hPa, then orange under 992, 984 and 976. The rest of the chart stays plain.
+- Where each low goes over the next forecast times (dashed line, course and speed), and the track of each
+  tropical cyclone (NHC: Atlantic and East/Central Pacific; JTWC: West Pacific, North Indian Ocean, Southern Hemisphere).
+- Wind barbs that thin out as you zoom out, gale (34 kt) and storm (48 kt) areas outlined, with the strongest wind.
+- Day chart (like a weather fax) and Night chart (dark, for the bridge at night). A small legend on the chart.
+- Full-screen chart you can move and zoom (no map downloads) and a crosshair that shows the exact lat/lon under it.
+- Route: up to 50 waypoints (degrees and minutes), added one by one. Delete has Undo.
+- Download weather for **Your route**, **This screen** or the **Whole world**. A download that is cut off
+  carries on where it stopped; weather already on the phone is not downloaded twice.
+- Earlier/Later buttons to step through the forecast, with the valid UTC date and time. The chart opens at the time nearest to now.
+- Works fully offline after a download. Where no weather is downloaded the chart is hatched and says so.
 - Free: 1-day forecast. Pro unlock (one-time, inside the app): 10-day forecast.
+
+How much is downloaded (measured December 2026): a route through two sea areas is about 60 KB for 1 day and
+about 200 KB for 10 days; the whole world is about 0.7 MB for 1 day and about 2.4 MB for 10 days.
 
 ### Get the app
 
@@ -47,7 +56,7 @@ internet when you press **Sync now**.
   time. That is normal for a download outside Google Play. The Pro unlock is bought through Google Play, so the
   direct download has the 1-day forecast.
 
-Open the app while you have internet and press **Sync now**. After that it works offline.
+Open the app while you have internet and press **Download weather**. After that it works offline.
 
 Questions or a fault to report: hello@captainmunar.com.
 
@@ -58,10 +67,13 @@ Questions or a fault to report: hello@captainmunar.com.
 ### Tech stack
 
 - **Kotlin, native Android** (plain Views; no Compose/Material, no Google Maps/Mapbox/OSM tiles), chosen to keep
-  the APK, RAM and battery use small. Three Gradle modules: `:core` (all shared logic and the screen itself),
-  `:play` (the Google Play build, with the Pro unlock through Google Play Billing) and `:app` (the
-  direct-download build, without billing). Internal package names still say `wxlite`; they are kept so
-  existing installs keep updating.
+  the APK, RAM and battery use small. Gradle modules: `:core` (all shared logic and the screen itself),
+  `:play` (the Google Play build, with the Pro unlock through Google Play Billing), `:app` (the
+  direct-download build, without billing) and `:pictures` (not an app: draws the chart into PNG files on a
+  computer, see below). Internal package names still say `wxlite`; they are kept so existing installs keep updating.
+- **The chart is worked out on the phone** from the downloaded pressure and wind: isobars, highs and lows,
+  the colour of lows, where each low goes, gale areas. All downloaded sea areas are joined into one grid first,
+  so nothing breaks at the joins or at longitude 180.
 - **Data pipeline:** Python, pulling NOAA's public-domain GFS data (pressure/wind/temperature) and NHC
   tropical cyclone data, packed into a compact binary format (`.wxl`). NOAA data is public domain and free to pass on.
 - **Hosting:** GitHub Actions (scheduled build) + GitHub Pages (static files). No server to run or pay for.
@@ -99,6 +111,21 @@ export ANDROID_HOME=~/android-sdk   # wherever your SDK lives
 ./gradlew :app:assembleDebug   # the direct-download build, app/build/outputs/apk/debug/
 ```
 
+### See the chart without a phone
+
+The drawing code has no Android in it (it draws through the small `ChartSurface` interface), so the same
+code draws the chart into PNG files on a computer:
+
+```bash
+cd android
+./gradlew :pictures:test                       # one picture from the sample weather kept with the tests
+WX_SAMPLE_DIR=/path/to/weather ./gradlew :pictures:test   # the full set, from a complete download
+ls pictures/build/chart-pictures/
+```
+
+`WX_SAMPLE_DIR` is a folder laid out like the published data: one folder per sea area (`lat0_lon60/` ...)
+with `f000.wxl`, `f006.wxl` ... inside. Look at the pictures after any change to the chart.
+
 Install the APK on an Android phone (sideload). A build you make yourself is signed with your own key, so
 Google Play Billing will not answer it and Pro cannot be bought in it; see the licence note below.
 
@@ -113,6 +140,16 @@ python build.py
 ```
 
 It runs on a schedule via `.github/workflows/build-weather-data.yml`. Run it locally only when changing the pipeline.
+Tests for the parts that need no weather download: `python backend/tests/run_all.py`.
+
+What is published, and what app versions read:
+
+- `manifest.json`, `<sea area>/fNNN.wxl`, `storms.json`: read by every version. Their paths and layout must
+  never change: installed apps depend on them.
+- `<sea area>/day1.wxb` and `later.wxb` (bundles: the same `.wxl` files joined, fewer requests on a slow line)
+  and the key `bundles` in the manifest: read by versions after 1.2.5, ignored by older ones.
+- The key `track` on a storm in `storms.json` (the warning centre's forecast positions): read by versions
+  after 1.2.5, ignored by older ones. Without it the app follows the cyclone in the model pressure.
 
 ## Licence
 
