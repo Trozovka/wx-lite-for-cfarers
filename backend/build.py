@@ -15,7 +15,8 @@ import sys
 import time
 from datetime import datetime, timezone
 
-from cyclones import fetch_jtwc, fetch_nhc, merge_into_storms_file
+from bundle import write_bundles
+from cyclones import add_nhc_tracks, fetch_jtwc, fetch_nhc, merge_into_storms_file
 from fetch import fetch
 from pack import pack
 from schedule import forecast_hours, resolution_step
@@ -86,11 +87,25 @@ def build(tile_filter=None, hour_filter=None, output_dir=OUTPUT_DIR):
                 if os.path.exists(grib_path):
                     os.remove(grib_path)
             time.sleep(REQUEST_DELAY_SECONDS)
+        # The same files once more, joined: fewer requests for the app on a slow line.
+        # Extra files and one extra manifest key; the single files stay as they are,
+        # so older app versions are not touched by this. Best-effort.
+        try:
+            bundles = write_bundles(tile_dir, manifest["tiles"][tile["id"]]["files"])
+            if bundles:
+                manifest["tiles"][tile["id"]]["bundles"] = bundles
+        except Exception as e:
+            print(f"  WARNING: no bundles for tile={tile['id']}: {e}", file=sys.stderr)
 
     storms_path = os.path.join(output_dir, "storms.json")
     try:
         fetch_nhc(storms_path)
         manifest["storms_file"] = "storms.json"
+        # Forecast tracks for the NHC storms (an extra, optional key). Best-effort.
+        try:
+            print(f"NHC: forecast track for {add_nhc_tracks(storms_path)} storm(s)")
+        except Exception as e:
+            print(f"WARNING: NHC forecast tracks failed: {e}", file=sys.stderr)
     except Exception as e:
         print(f"WARNING: NHC cyclone fetch failed: {e}", file=sys.stderr)
         manifest["storms_file"] = None
