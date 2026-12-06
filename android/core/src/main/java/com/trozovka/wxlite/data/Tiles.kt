@@ -45,4 +45,80 @@ object Tiles {
      * Nearby points naturally collapse onto the same tile via distinct(). */
     fun tilesFor(points: List<Pair<Double, Double>>): List<String> =
         points.mapNotNull { (lat, lon) -> tileForPosition(lat, lon) }.distinct()
+
+    /** Every sea area there is, south to north, west to east (24 of them). */
+    fun all(): List<String> {
+        val ids = ArrayList<String>()
+        var lat = LAT_RANGE.first
+        while (lat < LAT_RANGE.last) {
+            var lon = LON_RANGE.first
+            while (lon < LON_RANGE.last) {
+                ids.add("lat${lat}_lon${lon}")
+                lon += TILE_LON_SIZE
+            }
+            lat += TILE_LAT_SIZE
+        }
+        return ids
+    }
+
+    /**
+     * The sea areas a route needs: every area a leg passes through, not only the areas with a
+     * waypoint in them (a long ocean leg can cross an area without one).
+     * Legs take the short way round, so a route across longitude 180 is followed correctly.
+     * In route order: the areas at the start of the voyage are downloaded first.
+     *
+     * [marginDeg] would add the areas within that distance of the route. It is 0: a margin of a few
+     * degrees doubled the download for a route near the edge of an area (Singapore, Suez), and ship
+     * internet is paid by the byte. More sea around the route is one press away: "This screen".
+     */
+    fun tilesForRoute(points: List<Pair<Double, Double>>, marginDeg: Double = ROUTE_MARGIN_DEG): List<String> {
+        val ids = LinkedHashSet<String>()
+        fun around(lat: Double, lon: Double) {
+            for (dLat in doubleArrayOf(0.0, -marginDeg, marginDeg)) {
+                for (dLon in doubleArrayOf(0.0, -marginDeg, marginDeg)) {
+                    // the margin never reaches past the weather limit: a point at 59 N still gets its own area
+                    val la = (lat + dLat).coerceIn(LAT_RANGE.first.toDouble(), LAT_RANGE.last - 0.001)
+                    if (lat < LAT_RANGE.first - marginDeg || lat > LAT_RANGE.last + marginDeg) continue
+                    tileForPosition(la, lon + dLon)?.let { ids.add(it) }
+                }
+            }
+        }
+        for (i in points.indices) {
+            val (lat, lon) = points[i]
+            around(lat, lon)
+            if (i + 1 < points.size) {
+                val (lat2, lon2) = points[i + 1]
+                val dLon = floorMod(lon2 - lon + 180.0, 360.0) - 180.0
+                val dLat = lat2 - lat
+                val steps = kotlin.math.ceil(maxOf(kotlin.math.abs(dLon), kotlin.math.abs(dLat))).toInt()
+                for (s in 1 until steps) around(lat + dLat * s / steps, lon + dLon * s / steps)
+            }
+        }
+        return ids.toList()
+    }
+
+    /**
+     * The sea areas that show in a box of the chart. [lonMin] and [lonMax] may run on past 180
+     * (the chart repeats east and west); a box 360 degrees wide or more takes every column.
+     */
+    fun tilesForBox(latMin: Double, latMax: Double, lonMin: Double, lonMax: Double): List<String> {
+        val ids = LinkedHashSet<String>()
+        val south = maxOf(latMin, LAT_RANGE.first.toDouble())
+        val north = minOf(latMax, LAT_RANGE.last - 0.001)
+        if (north < south || lonMax < lonMin) return emptyList()
+        var lat = LAT_RANGE.first + floorDiv(south - LAT_RANGE.first, TILE_LAT_SIZE.toDouble()) * TILE_LAT_SIZE
+        while (lat <= north) {
+            var lon = floorDiv(lonMin, TILE_LON_SIZE.toDouble()) * TILE_LON_SIZE
+            var columns = 0
+            while (lon <= lonMax && columns < 360 / TILE_LON_SIZE) {
+                tileForPosition(lat.toDouble(), lon.toDouble())?.let { ids.add(it) }
+                lon += TILE_LON_SIZE
+                columns++
+            }
+            lat += TILE_LAT_SIZE
+        }
+        return ids.toList()
+    }
+
+    const val ROUTE_MARGIN_DEG = 0.0
 }

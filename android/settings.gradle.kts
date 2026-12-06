@@ -16,3 +16,4 @@ rootProject.name = "wx-lite-for-cfarers"
 include(":app")
 include(":core")
 include(":play")
+include(":pictures")

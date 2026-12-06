@@ -1,6 +1,7 @@
 package com.trozovka.wxlite.map
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MapTransformTest {
@@ -118,6 +119,36 @@ class MapTransformTest {
         // north pole on the top edge, south pole on the bottom edge: no empty space
         assertEquals(0.0, t.worldToScreen(0.0, -90.0).second, 1e-6)
         assertEquals(2000.0, t.worldToScreen(0.0, 90.0).second, 1e-6)
+    }
+
+    @Test
+    fun `zoom out has a limit in an upright box and in a sideways box`() {
+        // an upright phone box and the same phone turned
+        for ((w, h) in listOf(1080.0 to 2000.0, 2000.0 to 1080.0, 720.0 to 720.0)) {
+            val min = MapTransform.minScaleFor(w, h)
+            // pinch out as far as the fingers go, many times, from any place
+            var t = MapTransform(scale = 40.0, translateX = -3000.0, translateY = 700.0)
+            repeat(50) { t = t.zoomed(0.5, w / 3, h / 4, min, 200.0).keptOnWorld(w, h) }
+            assertEquals("box $w x $h", min, t.scale, 1e-9)
+            // the world fills the box: the poles are at or beyond the top and bottom edges ...
+            assertTrue(t.worldToScreen(0.0, -90.0).second <= 1e-6)
+            assertTrue(t.worldToScreen(0.0, 90.0).second >= h - 1e-6)
+            // ... and one whole turn of the world is at least as wide as the box
+            assertTrue(360.0 * t.scale >= w - 1e-6)
+            // and it is the smallest such scale: one side fits exactly
+            assertTrue(Math.abs(360.0 * t.scale - w) < 1e-6 || Math.abs(180.0 * t.scale - h) < 1e-6)
+        }
+    }
+
+    @Test
+    fun `a scale below the limit is brought back whatever asked for it`() {
+        // sideways box: the width decides when the box is more than twice as wide as high
+        assertEquals(2400.0 / 360.0, MapTransform.minScaleFor(2400.0, 1000.0), 1e-9)
+        val t = MapTransform(scale = 0.01, translateX = 0.0, translateY = 0.0).keptOnWorld(2400.0, 1000.0)
+        assertEquals(2400.0 / 360.0, t.scale, 1e-9)
+        // turning the phone: the upright limit is larger, the view is brought up to it
+        val turned = t.keptOnWorld(1000.0, 2400.0)
+        assertEquals(2400.0 / 180.0, turned.scale, 1e-9)
     }
 
     @Test

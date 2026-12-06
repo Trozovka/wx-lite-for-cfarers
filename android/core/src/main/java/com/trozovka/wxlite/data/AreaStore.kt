@@ -2,20 +2,17 @@ package com.trozovka.wxlite.data
 
 import android.content.Context
 
-data class AreaPoint(val lat: Double, val lon: Double)
-
 /**
- * Up to 10 waypoints defining the passage-plan area of interest, in
- * order -- replaces the old single "ship location" concept per explicit
- * operator direction (a fixed default position wasn't useful; captains
- * need to bound the actual area of their passage plan). A null entry
- * means that row was left blank; the chart connects only the filled-in
- * points, in the same order, to outline the area.
+ * The waypoints of the route, in order, kept on the phone.
+ *
+ * Up to [MAX_POINTS] of them. Versions before the list screen kept exactly ten
+ * numbered rows, some of them empty; those are read as they are and the empty
+ * rows are simply left out, so a saved route survives the update.
  */
 class AreaStore(context: Context) {
     private val prefs = context.getSharedPreferences("passage_area", Context.MODE_PRIVATE)
 
-    fun save(points: List<AreaPoint?>) {
+    fun save(points: List<AreaPoint>) {
         val editor = prefs.edit()
         for (i in 0 until MAX_POINTS) {
             val point = points.getOrNull(i)
@@ -30,10 +27,7 @@ class AreaStore(context: Context) {
         editor.apply()
     }
 
-    /** Always returns exactly [MAX_POINTS] entries, in point order; unset
-     * rows come back as null rather than being omitted, so callers can
-     * always index by point number (1-10). */
-    fun get(): List<AreaPoint?> = (0 until MAX_POINTS).map { i ->
+    fun get(): List<AreaPoint> = (0 until MAX_POINTS).mapNotNull { i ->
         if (prefs.contains(latKey(i)) && prefs.contains(lonKey(i))) {
             AreaPoint(prefs.getFloat(latKey(i), 0f).toDouble(), prefs.getFloat(lonKey(i), 0f).toDouble())
         } else {
@@ -45,6 +39,6 @@ class AreaStore(context: Context) {
     private fun lonKey(i: Int) = "lon_$i"
 
     companion object {
-        const val MAX_POINTS = 10
+        const val MAX_POINTS = WaypointList.MAX_WAYPOINTS
     }
 }

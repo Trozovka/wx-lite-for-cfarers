@@ -58,6 +58,16 @@ data class WxlFile(
     companion object {
         private val MAGIC = byteArrayOf('W'.code.toByte(), 'X'.code.toByte(), 'L'.code.toByte(), '1'.code.toByte())
 
+        /** Bytes before the grid points. */
+        const val HEADER_SIZE = 28
+
+        /** The valid time (unix seconds) from the first [HEADER_SIZE] bytes of a file, or null if it is not a weather file. */
+        fun validTimeOf(header: ByteArray): Long? {
+            if (header.size < HEADER_SIZE) return null
+            for (i in MAGIC.indices) if (header[i] != MAGIC[i]) return null
+            return ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN).getInt(24).toLong() and 0xFFFFFFFFL
+        }
+
         fun parse(bytes: ByteArray): WxlFile {
             val buf = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
 
