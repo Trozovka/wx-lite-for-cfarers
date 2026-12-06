@@ -3,23 +3,24 @@ package com.trozovka.wxlite.data
 import android.content.Context
 import android.util.Log
 import com.trozovka.wxlite.chart.Storm
+import com.trozovka.wxlite.chart.StormFix
+import com.trozovka.wxlite.chart.WeatherField
 import java.io.File
+import java.io.FileInputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
 import org.json.JSONObject
 
 /**
- * Offline-first: every read goes to local disk (app-private internal
- * storage, not cacheDir — cacheDir can be cleared by the OS under storage
- * pressure, which would violate "store the complete forecast offline").
- * Network is only ever touched by sync(), an explicit action — the app
- * must be fully usable from whatever's already on disk with zero
- * connectivity, per spec.
+ * The weather kept on the phone and the one place that goes on the internet.
  *
- * [tier] bounds both what's read AND what's fetched — this (public,
- * free-tier) app never downloads paid-tier hours it's not licensed to
- * show, not just hides them in the UI.
+ * Offline first: every read is from the phone's own storage (not the cache
+ * folder, which Android may empty). The internet is used only by [download],
+ * which the user starts.
+ *
+ * [tier] bounds both what is read and what is fetched: the 1-day forecast
+ * never downloads the later hours.
  */
 class ForecastRepository(
     private val context: Context,
@@ -30,44 +31,64 @@ class ForecastRepository(
 
     private val executor = Executors.newSingleThreadExecutor()
 
-    /** Deletes every cached tile, manifest, and storm file -- frees the
-     * storage back up. Tier-agnostic (deletes everything regardless of
-     * what tier synced it); the user re-syncs whatever they need again
-     * afterward, which is the explicit tradeoff of this action. */
+    /** Deletes all downloaded weather. */
     fun clearCache() {
         baseDir.deleteRecursively()
     }
 
     // ---------- offline reads ----------
 
-    fun cachedManifest(): JSONObject? {
-        val file = File(baseDir, "manifest.json")
-        if (!file.exists()) return null
-        return runCatching { JSONObject(file.readText()) }.getOrNull()
+    /** What is on the phone, by valid time. Reads only the first bytes of each file. */
+    fun index(): WeatherIndex {
+        val refs = ArrayList<WeatherFileRef>()
+        val header = ByteArray(WxlFile.HEADER_SIZE)
+        for (dir in baseDir.listFiles { f -> f.isDirectory }.orEmpty()) {
+            for (file in dir.listFiles().orEmpty()) {
+                val hour = WeatherIndex.hourOfFileName(file.name) ?: continue
+                if (hour > tier.maxHour) continue
+                val valid = runCatching {
+                    FileInputStream(file).use { if (it.read(header) == header.size) WxlFile.validTimeOf(header) else null }
+                }.getOrNull() ?: continue
+                refs.add(WeatherFileRef(dir.name, hour, valid))
+            }
+        }
+        return WeatherIndex(refs)
     }
 
-    fun cachedFile(tileId: String, hour: Int): WxlFile? {
-        val file = tileFilePath(tileId, hour)
-        if (!file.exists()) return null
-        return runCatching { WxlFile.parse(file.readBytes()) }.getOrNull()
+    /** The weather of one valid time, all downloaded sea areas joined. */
+    fun fieldAt(index: WeatherIndex, timeSeconds: Long): WeatherField? {
+        val files = index.filesAt(timeSeconds).mapNotNull { ref ->
+            runCatching { WxlFile.parse(tileFile(ref.tileId, ref.hour).readBytes()) }.getOrNull()
+        }
+        return WeatherField.of(files)
     }
 
-    fun cachedStorms(): JSONObject? {
-        val file = File(baseDir, "storms.json")
-        if (!file.exists()) return null
-        return runCatching { JSONObject(file.readText()) }.getOrNull()
+    fun note(): DownloadNote? = runCatching { DownloadNote.parse(File(baseDir, NOTE_FILE).readText()) }.getOrNull()
+
+    private fun saveNote(note: DownloadNote) {
+        runCatching { File(baseDir, NOTE_FILE).writeText(note.toText()) }
     }
 
-    /** Parsed into plain Storm objects — org.json itself can't be unit
-     * tested outside Android (confirmed empirically, not assumed), so this
-     * parsing step is intentionally the thin, untested part; Storms.
-     * withinBounds is where the actual logic lives, and that is tested. */
+    /** Tropical cyclones from the downloaded storm file. Forecast positions are read when the file has them. */
     fun cachedStormsList(): List<Storm> {
-        val json = cachedStorms() ?: return emptyList()
+        val file = File(baseDir, "storms.json")
+        if (!file.exists()) return emptyList()
+        val json = runCatching { JSONObject(file.readText()) }.getOrNull() ?: return emptyList()
         val active = json.optJSONArray("activeStorms") ?: return emptyList()
         val result = ArrayList<Storm>(active.length())
         for (i in 0 until active.length()) {
             val s = active.optJSONObject(i) ?: continue
+            val track = ArrayList<StormFix>()
+            val fixes = s.optJSONArray("track")
+            if (fixes != null) {
+                for (j in 0 until fixes.length()) {
+                    val f = fixes.optJSONObject(j) ?: continue
+                    val t = f.optLong("t", 0L)
+                    val lat = f.optDouble("lat"); val lon = f.optDouble("lon")
+                    if (t <= 0L || lat.isNaN() || lon.isNaN()) continue
+                    track.add(StormFix(t, lat, lon, if (f.has("kt")) f.optInt("kt") else null))
+                }
+            }
             result.add(
                 Storm(
                     id = s.optString("id"),
@@ -76,120 +97,176 @@ class ForecastRepository(
                     pressureHpa = s.optString("pressure").toIntOrNull(),
                     lat = s.optDouble("latitudeNumeric"),
                     lon = s.optDouble("longitudeNumeric"),
+                    track = track,
                 ),
             )
         }
         return result
     }
 
-    fun lastSyncedAtMillis(): Long {
-        val file = File(baseDir, "manifest.json")
-        return if (file.exists()) file.lastModified() else 0L
+    private fun tileFile(tileId: String, hour: Int): File = File(File(baseDir, tileId), WeatherIndex.fileName(hour))
+
+    // ---------- download (the only place this class touches the internet) ----------
+
+    sealed class DownloadResult {
+        /** [files] = 0 means the phone already had the newest weather. */
+        data class Done(val files: Int) : DownloadResult()
+        data class Stopped(val done: Int, val total: Int) : DownloadResult()
+        data class Failed(val message: String, val done: Int, val total: Int) : DownloadResult()
     }
 
-    /** Every tile directory currently on disk (i.e. synced at least once). */
-    fun cachedTileIds(): List<String> =
-        baseDir.listFiles { file -> file.isDirectory }?.map { it.name }?.sorted() ?: emptyList()
-
-    /** All cached tiles that have data for [hour], keyed by tile ID. Lets
-     * the map stitch together every tile that's actually been synced,
-     * instead of only ever showing the single tile tied to whatever
-     * lat/lon is currently entered. */
-    fun cachedFilesForHour(hour: Int): Map<String, WxlFile> {
-        val result = LinkedHashMap<String, WxlFile>()
-        for (tileId in cachedTileIds()) {
-            cachedFile(tileId, hour)?.let { result[tileId] = it }
-        }
-        return result
+    /** A running download. [stop] ends it after the file in hand; what is already on the phone stays. */
+    class Job {
+        @Volatile var stopped: Boolean = false
+            private set
+        fun stop() { stopped = true }
     }
 
-    /** Every forecast hour cached for ANY synced tile, unioned and sorted --
-     * the time slider browses the whole world's data, not just the tile
-     * containing the ship's own saved position, so it shouldn't require a
-     * location to be set at all. Every tile is synced under the same tier
-     * limit already, so this can't leak paid-tier hours either way. */
-    fun availableHoursAnyTile(): List<Int> =
-        cachedTileIds().flatMap { availableHours(it) }.distinct().sorted()
-
-    /** Which forecast hours are actually on disk for this tile right now. */
-    fun availableHours(tileId: String): List<Int> {
-        val manifest = cachedManifest() ?: return emptyList()
-        val tile = manifest.optJSONObject("tiles")?.optJSONObject(tileId) ?: return emptyList()
-        val files = tile.optJSONObject("files") ?: return emptyList()
-        return files.keys().asSequence().mapNotNull { it.toIntOrNull() }.filter {
-            tileFilePath(tileId, it).exists()
-        }.sorted().toList().filterByTier(tier)
-    }
-
-    private fun tileFilePath(tileId: String, hour: Int): File =
-        File(baseDir, "$tileId/f${"%03d".format(hour)}.wxl")
-
-    // ---------- sync (network — the only place this class touches it) ----------
-
-    sealed class SyncResult {
-        data class Success(val filesDownloaded: Int) : SyncResult()
-        data class Failure(val message: String) : SyncResult()
-    }
-
-    /** Runs on a background thread; callback fires back on that same
-     * background thread — caller is responsible for posting to the UI
-     * thread if it touches views. */
-    fun sync(tileId: String, callback: (SyncResult) -> Unit) {
+    /**
+     * Downloads the weather for [tileIds]. Files already on the phone from the newest model run
+     * are not fetched again, so a download that was cut off carries on where it stopped.
+     * When it finishes, weather of other sea areas is removed: the phone then holds exactly
+     * what was asked for. [onProgress] and [onDone] are called on a background thread.
+     */
+    fun download(
+        tileIds: List<String>,
+        area: WeatherArea,
+        onProgress: (done: Int, total: Int) -> Unit,
+        onDone: (DownloadResult) -> Unit,
+    ): Job {
+        val job = Job()
         executor.execute {
-            try {
-                val result = syncBlocking(tileId)
-                callback(result)
+            var done = 0
+            var total = 0
+            val result = try {
+                downloadBlocking(tileIds, area, job) { d, t -> done = d; total = t; onProgress(d, t) }
             } catch (e: Exception) {
-                Log.w(TAG, "Sync failed", e)
-                callback(SyncResult.Failure(e.message ?: "Unknown error"))
+                Log.w(TAG, "Download failed", e)
+                DownloadResult.Failed(e.message ?: "Unknown error", done, total)
+            }
+            if (result !is DownloadResult.Done) saveNote(DownloadNote(area, tileIds, complete = false, filesDone = done, filesTotal = total))
+            onDone(result)
+        }
+        return job
+    }
+
+    private fun downloadBlocking(tileIds: List<String>, area: WeatherArea, job: Job, progress: (Int, Int) -> Unit): DownloadResult {
+        // The published address may answer with a redirect. Following it once and then using the
+        // final address saves one extra request for every file after this.
+        val (manifestBytes, manifestUrl) = fetch("$BASE_URL/manifest.json")
+        val base = manifestUrl.substringBeforeLast('/')
+        val manifest = JSONObject(String(manifestBytes))
+        val run = WeatherIndex.parseRunTime(manifest.optString("run_time"))
+        val tiles = manifest.optJSONObject("tiles") ?: return DownloadResult.Failed("The list of weather files could not be read.", 0, 0)
+
+        // What is needed: every file of the asked areas, less the ones already here from this run.
+        val needed = LinkedHashMap<String, MutableList<Int>>()
+        val header = ByteArray(WxlFile.HEADER_SIZE)
+        for (tileId in tileIds) {
+            val files = tiles.optJSONObject(tileId)?.optJSONObject("files") ?: continue
+            val hours = files.keys().asSequence().mapNotNull { it.toIntOrNull() }.filter { it <= tier.maxHour }.sorted().toList()
+            val missing = hours.filter { hour ->
+                val file = tileFile(tileId, hour)
+                val valid = if (run != null && file.exists()) {
+                    runCatching { FileInputStream(file).use { if (it.read(header) == header.size) WxlFile.validTimeOf(header) else null } }.getOrNull()
+                } else {
+                    null
+                }
+                valid == null || valid != run!! + hour * 3600L
+            }
+            if (missing.isNotEmpty()) needed[tileId] = missing.toMutableList()
+        }
+        val total = needed.values.sumOf { it.size }
+        var done = 0
+        progress(done, total)
+
+        for ((tileId, hours) in needed) {
+            val tile = tiles.getJSONObject(tileId)
+            val files = tile.getJSONObject("files")
+            val dir = File(baseDir, tileId).apply { mkdirs() }
+            // Bundles first (several hours in one request), when the published data has them.
+            val bundles = tile.optJSONArray("bundles")
+            if (bundles != null) {
+                for (i in 0 until bundles.length()) {
+                    if (job.stopped) return DownloadResult.Stopped(done, total)
+                    val bundle = bundles.optJSONObject(i) ?: continue
+                    val name = bundle.optString("file")
+                    val inBundle = bundle.optJSONArray("hours") ?: continue
+                    val bundleHours = (0 until inBundle.length()).map { inBundle.optInt(it, -1) }
+                    if (name.isEmpty() || bundleHours.any { it < 0 || it > tier.maxHour }) continue
+                    val wanted = hours.filter { it in bundleHours }
+                    if (wanted.size < 2) continue   // one file is as cheap on its own
+                    val parts = runCatching { WxlBundle.split(fetch("$base/$tileId/$name").first) }.getOrNull() ?: continue
+                    for ((hour, bytes) in parts) {
+                        if (hour !in bundleHours || WxlFile.validTimeOf(bytes) == null) continue
+                        writeWhole(File(dir, WeatherIndex.fileName(hour)), bytes)
+                        if (hours.remove(hour)) done++
+                    }
+                    progress(done, total)
+                }
+            }
+            for (hour in hours.toList()) {
+                if (job.stopped) return DownloadResult.Stopped(done, total)
+                val bytes = fetch("$base/$tileId/${files.getString(hour.toString())}").first
+                check(WxlFile.validTimeOf(bytes) != null) { "Not a weather file" }
+                // saved under the app's own file name, whatever the published list calls it
+                writeWhole(File(dir, WeatherIndex.fileName(hour)), bytes)
+                done++
+                progress(done, total)
             }
         }
+
+        runCatching { writeWhole(File(baseDir, "storms.json"), fetch("$base/storms.json").first) }
+        writeWhole(File(baseDir, "manifest.json"), manifestBytes)
+
+        // The phone now holds what was asked for; weather of other areas (an earlier voyage) goes.
+        for (dir in baseDir.listFiles { f -> f.isDirectory }.orEmpty()) {
+            if (dir.name !in tileIds) dir.deleteRecursively()
+        }
+        saveNote(DownloadNote(area, tileIds, complete = true, filesDone = done, filesTotal = total))
+        return DownloadResult.Done(done)
     }
 
-    private fun syncBlocking(tileId: String): SyncResult {
-        val manifestBytes = downloadBytes("$BASE_URL/manifest.json")
-        val manifest = JSONObject(String(manifestBytes))
-        File(baseDir, "manifest.json").writeBytes(manifestBytes)
-
-        val tile = manifest.optJSONObject("tiles")?.optJSONObject(tileId)
-            ?: return SyncResult.Failure("Tile $tileId not in published manifest")
-        val files = tile.optJSONObject("files") ?: return SyncResult.Failure("No files listed for $tileId")
-
-        val tileDir = File(baseDir, tileId).apply { mkdirs() }
-        var downloaded = 0
-        val keys = files.keys()
-        while (keys.hasNext()) {
-            val hourKey = keys.next()
-            val hour = hourKey.toIntOrNull()
-            if (hour == null || hour > tier.maxHour) continue // never fetch what this tier isn't licensed to show
-            val fileName = files.getString(hourKey)
-            val bytes = downloadBytes("$BASE_URL/$tileId/$fileName")
-            File(tileDir, fileName).writeBytes(bytes)
-            downloaded++
+    /** Written to a spare name first and then renamed, so a cut-off download never leaves half a file. */
+    private fun writeWhole(target: File, bytes: ByteArray) {
+        val tmp = File(target.parentFile, target.name + ".part")
+        tmp.writeBytes(bytes)
+        if (!tmp.renameTo(target)) {
+            target.delete()
+            check(tmp.renameTo(target)) { "Could not save ${target.name}" }
         }
-
-        runCatching {
-            val storms = downloadBytes("$BASE_URL/storms.json")
-            File(baseDir, "storms.json").writeBytes(storms)
-        }
-
-        return SyncResult.Success(downloaded)
     }
 
-    private fun downloadBytes(url: String): ByteArray {
-        val connection = URL(url).openConnection() as HttpURLConnection
-        connection.connectTimeout = 15_000
-        connection.readTimeout = 15_000
-        try {
-            check(connection.responseCode == 200) { "HTTP ${connection.responseCode} for $url" }
-            return connection.inputStream.readBytes()
-        } finally {
-            connection.disconnect()
+    /** The bytes at [url] and the address they finally came from (after any redirect). Tried up to three times. */
+    private fun fetch(url: String): Pair<ByteArray, String> {
+        var last: Exception? = null
+        repeat(ATTEMPTS) {
+            try {
+                val connection = URL(url).openConnection() as HttpURLConnection
+                connection.connectTimeout = TIMEOUT_MS
+                connection.readTimeout = TIMEOUT_MS
+                try {
+                    check(connection.responseCode == 200) { "HTTP ${connection.responseCode} for $url" }
+                    // The stream is read to the end and closed, not disconnected: the connection is kept
+                    // open for the next file, which saves a new handshake for each one.
+                    val bytes = connection.inputStream.use { it.readBytes() }
+                    return Pair(bytes, connection.url.toString())
+                } catch (e: Exception) {
+                    connection.disconnect()
+                    throw e
+                }
+            } catch (e: Exception) {
+                last = e
+            }
         }
+        throw last ?: IllegalStateException("Download failed")
     }
 
     companion object {
         private const val TAG = "ForecastRepository"
         private const val BASE_URL = "https://trozovka.github.io/wx-lite-for-cfarers"
+        private const val NOTE_FILE = "download.txt"
+        private const val TIMEOUT_MS = 30_000
+        private const val ATTEMPTS = 3
     }
 }
