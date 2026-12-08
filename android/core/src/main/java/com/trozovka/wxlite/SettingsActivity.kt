@@ -23,17 +23,52 @@ class SettingsActivity : Activity() {
     private lateinit var tier: ForecastTier
     private var deleted = false
 
+    private val proListener: (Boolean) -> Unit = { if (!isDestroyed) build() }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        tier = if (intent.getStringExtra(MainActivity.EXTRA_TIER) == "PAID") ForecastTier.PAID else ForecastTier.FREE
         deleted = savedInstanceState?.getBoolean(KEY_DELETED) ?: false
         tellChart()
+        build()
+        ProShop.current?.addListener(proListener)
+    }
+
+    override fun onDestroy() {
+        ProShop.current?.removeListener(proListener)
+        super.onDestroy()
+    }
+
+    /**
+     * The page, top to bottom: How to use, the forecast you have (Get Pro and Restore purchase, or Pro),
+     * Night chart, Delete downloaded weather, Check for updates, Suggest an improvement, About.
+     * Each thing is said once: the version only under Check for updates, the email only under Suggest.
+     */
+    private fun build() {
+        val shop = ProShop.current
+        tier = if (intent.getStringExtra(MainActivity.EXTRA_TIER) == "PAID" || shop?.isPro == true) ForecastTier.PAID else ForecastTier.FREE
         val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "?"
         val name = applicationInfo.loadLabel(packageManager).toString()
         val column = Pages.page(this, "Settings")
 
         Pages.row(this, column, "How to use", null) {
             startActivity(Intent(this, HowToActivity::class.java).putExtra(MainActivity.EXTRA_TIER, tier.name))
+        }
+        when {
+            tier == ForecastTier.PAID -> Pages.panel(this, column, "Pro: 10-day forecast", "Thank you for your support")
+            shop != null -> {
+                val priceLine = Pages.row(this, column, "Get Pro", "You have Free: 1 day. Pro: 10 days, one payment.") {
+                    Toast.makeText(this, "Opening Google Play", Toast.LENGTH_SHORT).show()
+                    shop.buy(this) { said -> if (!isDestroyed) Toast.makeText(this, said, Toast.LENGTH_LONG).show() }
+                }
+                shop.price { price ->
+                    if (price != null && !isDestroyed) priceLine.text = "You have Free: 1 day. Pro: 10 days, one payment of $price."
+                }
+                Pages.row(this, column, "Restore purchase", "Bought Pro before, on this Google account") {
+                    Toast.makeText(this, "Asking Google Play", Toast.LENGTH_SHORT).show()
+                    shop.restore { said -> if (!isDestroyed) Toast.makeText(this, said, Toast.LENGTH_LONG).show() }
+                }
+            }
+            else -> Pages.panel(this, column, "Free: 1-day forecast", "The 10-day forecast is in the Google Play version")
         }
         lateinit var nightLine: android.widget.TextView
         nightLine = Pages.row(this, column, "Night chart", nightText()) {
@@ -47,17 +82,12 @@ class SettingsActivity : Activity() {
         Pages.row(this, column, "Suggest an improvement", "By email to $EMAIL") { suggest(name, version) }
 
         Pages.heading(this, column, "ABOUT", topDp = 16f)
-        val tierText = if (tier == ForecastTier.PAID) "Pro, 10-day forecast" else "Free, 1-day forecast"
-        Pages.line(this, column, "$name v$version\n$tierText", 15f)
-        Pages.line(this, column, "Wind, pressure and tropical cyclones from NOAA (GFS, NHC) and JTWC, drawn on your phone from small data files.", 15f)
-        val contact = "Made by a Master Mariner for seafarers.\nDeveloper: John Winsome Munar\nWebsite: $WEBSITE\nEmail: $EMAIL\nGitHub: github.com/Trozovka"
+        Pages.line(this, column, "Weather chart for your voyage, made for slow internet at sea. Wind, pressure and " +
+            "tropical cyclones from NOAA (GFS, NHC) and JTWC, drawn on your phone from small data files.", 15f)
+        val contact = "Made by a Master Mariner for seafarers.\nDeveloper: John Winsome Munar\nWebsite: $WEBSITE\nGitHub: github.com/Trozovka"
         val linked = SpannableString(contact).apply {
-            fun link(shown: String, uri: String) {
-                val at = contact.indexOf(shown)
-                if (at >= 0) setSpan(URLSpan(uri), at, at + shown.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            }
-            link(WEBSITE, WEBSITE)
-            link(EMAIL, "mailto:$EMAIL")
+            val at = contact.indexOf(WEBSITE)
+            if (at >= 0) setSpan(URLSpan(WEBSITE), at, at + WEBSITE.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
         Pages.line(this, column, linked, 15f).apply {
             movementMethod = LinkMovementMethod.getInstance()

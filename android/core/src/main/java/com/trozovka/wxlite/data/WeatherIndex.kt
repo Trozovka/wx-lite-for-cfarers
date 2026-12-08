@@ -30,6 +30,18 @@ class WeatherIndex(files: List<WeatherFileRef>) {
 
     val tileIds: Set<String> = files.map { it.tileId }.toSet()
 
+    private val byTile: Map<String, List<WeatherFileRef>> = files.groupBy { it.tileId }
+
+    /**
+     * The model run of the sea area whose weather is oldest (each area counted by its newest file).
+     * Areas can differ: a refresh of the route or the screen leaves the other areas as they were.
+     */
+    val oldestRunSeconds: Long? = byTile.values.minOfOrNull { list -> list.maxOf { it.runSeconds } }
+
+    /** Sea areas whose forecast ends before [nowSeconds]: they have no weather for now (the chart hatches them). */
+    fun tilesEndedBefore(nowSeconds: Long): List<String> =
+        byTile.filter { (_, list) -> list.maxOf { it.validTimeSeconds } < nowSeconds }.keys.sorted()
+
     /** The newest model run on the phone. */
     val runSeconds: Long? = files.maxOfOrNull { it.runSeconds }
 

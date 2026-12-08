@@ -54,14 +54,23 @@ object StatusText {
         if (index.isEmpty || run == null) {
             return if (note != null && !note.complete && note.filesTotal > 0) "Download not finished. Press Download weather." else "No weather on the phone."
         }
+        // Counted, not taken from the last download: after a refresh of the route the other areas are still there.
         val areas = index.tileIds.size
-        val what = note?.area?.words ?: "$areas sea area${if (areas == 1) "" else "s"}"
+        val what = if (areas >= Tiles.all().size) "all sea areas" else "$areas sea area${if (areas == 1) "" else "s"}"
         val line = "Weather for $what, ${DownloadPlan.spanText(index.spanHours)}, made ${madeText(run)}"
+        // Areas of different ages: said in words, and an area with nothing left for now is hatched on the chart.
+        val oldest = index.oldestRunSeconds
+        val mixed = when {
+            index.tilesEndedBefore(nowSeconds).isNotEmpty() -> "Some areas are out of date (hatched). Move there and press Download weather."
+            oldest != null && oldest < run -> "Some areas are older, made ${madeText(oldest)}."
+            else -> null
+        }
         return when {
             note != null && !note.complete && note.filesTotal > 0 ->
                 "Download not finished: ${note.filesDone} of ${note.filesTotal} files. Press Download weather.\n$line"
             (index.lastTime ?: 0L) < nowSeconds -> "$line\nThis weather is old. Press Download weather."
             routeTiles.any { it !in index.tileIds } -> "$line\nPart of your route has no weather. Press Download weather."
+            mixed != null -> "$line\n$mixed"
             else -> line
         }
     }

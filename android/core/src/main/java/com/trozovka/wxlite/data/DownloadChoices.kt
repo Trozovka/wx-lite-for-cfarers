@@ -10,16 +10,18 @@ class DownloadChoice(val area: WeatherArea, val tileIds: List<String>, val label
 class DownloadChoices(
     routeTiles: List<String>,
     screenTiles: List<String>,
-    worldTiles: List<String>,
     tier: ForecastTier,
     lastArea: WeatherArea?,
 ) {
-    /** Your route (only with a route inside the weather limits), This screen (only with weather in it), Whole world. */
+    /**
+     * Your route (only with a route inside the weather limits) and This screen (only with weather in it):
+     * cheap refreshes at sea. All sea areas are asked for once, when the phone has no weather at all
+     * ([AllAreas]), not here. Can be empty (no route, chart on land or past 60 N).
+     */
     val rows: List<DownloadChoice> = buildList {
         fun size(tiles: List<String>) = DownloadPlan.sizeText(DownloadPlan.estimateBytes(tiles.size, tier))
         if (routeTiles.isNotEmpty()) add(DownloadChoice(WeatherArea.ROUTE, routeTiles, "Your route (${size(routeTiles)})"))
         if (screenTiles.isNotEmpty()) add(DownloadChoice(WeatherArea.SCREEN, screenTiles, "This screen (${size(screenTiles)})"))
-        add(DownloadChoice(WeatherArea.WORLD, worldTiles, "Whole world (${size(worldTiles)})"))
     }
 
     /** The row marked when the choice opens: what was taken last time, else the first row. */
@@ -34,6 +36,16 @@ class DownloadChoices(
         rows.getOrNull(marked) ?: tapped?.let { rows.getOrNull(it) } ?: rows[first]
 }
 
+/** All sea areas: fetched by itself when the phone holds no weather at all (first start, after Delete). */
+object AllAreas {
+    fun tiles(): List<String> = Tiles.all()
+
+    /** The line on the chart while it comes, with the size: "Getting the world weather, about 770 KB: 3 of 48 files". */
+    fun progress(tier: ForecastTier, done: Int, total: Int): String {
+        val line = "Getting the world weather, ${DownloadPlan.sizeText(DownloadPlan.estimateBytes(tiles().size, tier))}"
+        return if (total == 0) "$line..." else "$line: $done of $total files"
+    }
+}
 /** Where "Check for updates" goes. The app itself does not use the internet for it: it opens a page outside the app. */
 object UpdateLink {
     const val RELEASES = "https://github.com/Trozovka/wx-lite-for-cfarers/releases/latest"

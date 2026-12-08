@@ -111,6 +111,26 @@ internal object Pages {
         return under
     }
 
+    /** A box like a row but not a button: something the page tells, with a line under it. */
+    fun panel(a: Activity, column: LinearLayout, title: String, subtitle: String) {
+        val box = LinearLayout(a).apply {
+            orientation = LinearLayout.VERTICAL
+            minimumHeight = dp(a, 60f)
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(a, 16f), dp(a, 12f), dp(a, 12f), dp(a, 12f))
+            background = GradientDrawable().apply {
+                setColor(SLATE)
+                setStroke(dp(a, 1.5f), TEAL_TEXT)
+                cornerRadius = dp(a, 12f).toFloat()
+            }
+        }
+        box.addView(TextView(a).apply { text = title; textSize = 17f; setTextColor(TEAL_TEXT); setTypeface(typeface, Typeface.BOLD) })
+        box.addView(TextView(a).apply { text = subtitle; textSize = 13f; setTextColor(QUIET) })
+        column.addView(box, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = dp(a, 12f)
+        })
+    }
+
     fun heading(a: Activity, column: LinearLayout, text: String, topDp: Float = 20f) {
         column.addView(TextView(a).apply {
             this.text = text

@@ -38,11 +38,14 @@ internet when you press **Download weather**. The size is shown before the downl
   tropical cyclone (NHC: Atlantic and East/Central Pacific; JTWC: West Pacific, North Indian Ocean, Southern Hemisphere).
 - Wind barbs that thin out as you zoom out, gale (34 kt) and storm (48 kt) areas outlined, with the strongest wind.
 - Day chart (like a weather fax) and Night chart (dark, for the bridge at night). LEGEND button on the chart.
-- Settings (top right) is a full page: How to use, Night chart, Delete downloaded weather, Check for updates,
-  Suggest an improvement, About.
+- Opens straight on the chart. Settings (top right) is a full page: How to use, Get Pro and Restore purchase
+  (or Pro), Night chart, Delete downloaded weather, Check for updates, Suggest an improvement, About.
 - Full-screen chart you can move and zoom (no map downloads) and a crosshair that shows the exact lat/lon under it.
 - Route: up to 50 waypoints (degrees and minutes), added one by one. Delete has Undo.
-- Download weather for **Your route**, **This screen** or the **Whole world**. A route download also takes the
+- With no weather on the phone (first start, or after Delete) the weather for all sea areas loads by itself,
+  with the size shown on the chart and a Cancel button. It never downloads by itself when weather is only old.
+- Download weather refreshes **Your route** or **This screen**, size shown first. Areas not refreshed keep
+  their older forecast and the status line says so. A route download also takes the
   sea area of a tropical cyclone within about 900 nm of the route. A download that is cut off
   carries on where it stopped; weather already on the phone is not downloaded twice.
 - Earlier/Later buttons to step through the forecast, with the valid UTC date and time. The chart opens at the time nearest to now.

@@ -20,15 +20,34 @@ class StatusTextTest {
     @Test
     fun `route, 1 day`() {
         val note = DownloadNote(WeatherArea.ROUTE, listOf("a", "b"), complete = true, filesDone = 10, filesTotal = 10)
-        assertEquals("Weather for your route, 1 day, made 06 UTC 6 Dec", StatusText.describe(index(listOf("a", "b"), 24), note, now))
+        assertEquals("Weather for 2 sea areas, 1 day, made 06 UTC 6 Dec", StatusText.describe(index(listOf("a", "b"), 24), note, now))
     }
 
     @Test
-    fun `whole world, 10 days, and the chosen screen, 3 days`() {
+    fun `all sea areas, 10 days, and one area, 3 days - counted, whatever the last download was for`() {
         val world = DownloadNote(WeatherArea.WORLD, Tiles.all(), complete = true)
-        assertEquals("Weather for the whole world, 10 days, made 06 UTC 6 Dec", StatusText.describe(index(Tiles.all(), 240), world, now))
+        assertEquals("Weather for all sea areas, 10 days, made 06 UTC 6 Dec", StatusText.describe(index(Tiles.all(), 240), world, now))
+        val route = DownloadNote(WeatherArea.ROUTE, listOf("a"), complete = true)
+        assertEquals("Weather for all sea areas, 10 days, made 06 UTC 6 Dec", StatusText.describe(index(Tiles.all(), 240), route, now))
         val screen = DownloadNote(WeatherArea.SCREEN, listOf("a"), complete = true)
-        assertEquals("Weather for the chosen area, 3 days, made 06 UTC 6 Dec", StatusText.describe(index(listOf("a"), 72), screen, now))
+        assertEquals("Weather for 1 sea area, 3 days, made 06 UTC 6 Dec", StatusText.describe(index(listOf("a"), 72), screen, now))
+    }
+
+    @Test
+    fun `areas of different ages are said - older, or out of date and hatched`() {
+        val older = run - 24 * 3600L         // a day older
+        fun files(tile: String, from: Long, lastHour: Int) = DownloadPlan.HOURS.filter { it <= lastHour }.map { WeatherFileRef(tile, it, from + it * 3600L) }
+        // route refreshed today, the rest from yesterday's 10-day run: older, but still forecast for now
+        val mixed = WeatherIndex(files("a", run, 240) + files("b", older, 240))
+        assertEquals(older, mixed.oldestRunSeconds)
+        assertTrue(mixed.tilesEndedBefore(now).isEmpty())
+        assertEquals("Weather for 2 sea areas, 10 days, made 06 UTC 6 Dec\nSome areas are older, made 06 UTC 5 Dec.", StatusText.describe(mixed, null, now))
+        // the rest from yesterday's 1-day run: nothing left for now there
+        val ended = WeatherIndex(files("a", run, 240) + files("b", older, 24))
+        assertEquals(listOf("b"), ended.tilesEndedBefore(now))
+        assertTrue(StatusText.describe(ended, null, now).endsWith("Some areas are out of date (hatched). Move there and press Download weather."))
+        // all of one age: nothing more said
+        assertFalse(StatusText.describe(WeatherIndex(files("a", run, 240) + files("b", run, 240)), null, now).contains("\n"))
     }
 
     @Test

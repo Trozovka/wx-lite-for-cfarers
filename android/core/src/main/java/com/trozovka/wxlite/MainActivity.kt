@@ -21,6 +21,7 @@ import com.trozovka.wxlite.chart.LandMasks
 import com.trozovka.wxlite.chart.LandShape
 import com.trozovka.wxlite.map.CoastlineData
 import com.trozovka.wxlite.chart.StormTracks
+import com.trozovka.wxlite.data.AllAreas
 import com.trozovka.wxlite.data.AreaStore
 import com.trozovka.wxlite.data.DownloadChoices
 import com.trozovka.wxlite.data.DownloadPlan
@@ -74,7 +75,8 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        tier = if (intent.getStringExtra(EXTRA_TIER) == "PAID") ForecastTier.PAID else ForecastTier.FREE
+        // Free or Pro from what is kept on the phone: the chart opens at once and never waits for Google Play.
+        tier = if (intent.getStringExtra(EXTRA_TIER) == "PAID" || ProShop.current?.isPro == true) ForecastTier.PAID else ForecastTier.FREE
         areaStore = AreaStore(this)
         repository = ForecastRepository(applicationContext, tier)
 
@@ -97,12 +99,27 @@ class MainActivity : Activity() {
         // A download keeps running when the phone is turned (the screen is built anew): take it over.
         Running.screen = this
         if (Running.job != null) {
-            downloadBtn.text = "Stop"
+            downloadBtn.text = downloadLabel()
             progressText = Running.progress
             mapView.progressText = Running.progress
         }
         // After a turn of the phone the weather already opened is used again, at the time that was shown.
-        reloadWeather(keepTime = Kept.timeSeconds, fresh = false)
+        // With no weather at all on the phone the first step is one question: all sea areas, with the size.
+        reloadWeather(keepTime = Kept.timeSeconds, fresh = false, autoIfEmpty = true)
+        // Google Play is asked in the background; a change (bought elsewhere, refunded) comes to proListener.
+        ProShop.current?.let { it.addListener(proListener); it.check() }
+    }
+
+    private val proListener: (Boolean) -> Unit = { pro -> applyTier(if (pro) ForecastTier.PAID else ForecastTier.FREE) }
+
+    /** Pro turned on or off while the app is open: the chart is read again with the new length. */
+    private fun applyTier(newTier: ForecastTier) {
+        if (newTier == tier || isDestroyed) return
+        tier = newTier
+        repository = ForecastRepository(applicationContext, tier)
+        reloadWeather(keepTime = Kept.timeSeconds)
+        // nothing is downloaded by itself here: the weather on the phone stays until the user asks
+        if (tier == ForecastTier.PAID) Toast.makeText(this, "Pro: 10-day forecast. Press Download weather for 10 days.", Toast.LENGTH_LONG).show()
     }
 
     /** A turn of the phone does not restart the screen where the manifest says so: the panels are laid out anew here. */
@@ -112,7 +129,7 @@ class MainActivity : Activity() {
         updateCrosshairLabel()
         updateTimeControls()
         updateStatus()
-        if (Running.job != null) downloadBtn.text = "Stop"
+        downloadBtn.text = downloadLabel()
     }
 
     /**
@@ -159,7 +176,7 @@ class MainActivity : Activity() {
             setOnClickListener { startActivityForResult(Intent(this@MainActivity, AreaWaypointActivity::class.java), REQUEST_SET_AREA) }
         }
         downloadBtn = Button(this).apply {
-            text = DOWNLOAD_LABEL
+            text = downloadLabel()
             setOnClickListener { onDownloadPressed() }
         }
         statusView = TextView(this).apply { textSize = if (isLandscape) 12f else 13f; setTextColor(ON_DARK); setPadding(8, 4, 8, 4) }
@@ -247,6 +264,7 @@ class MainActivity : Activity() {
     private fun versionName(): String = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "?"
 
     override fun onDestroy() {
+        ProShop.current?.removeListener(proListener)
         if (Running.screen === this) Running.screen = null
         worker.shutdown()
         super.onDestroy()
@@ -303,7 +321,7 @@ class MainActivity : Activity() {
      * Shows what is on the phone. [fresh] = read the storage again (after a download or a delete);
      * otherwise weather opened before in this run of the app is used as it is.
      */
-    private fun reloadWeather(keepTime: Long?, fresh: Boolean = true) {
+    private fun reloadWeather(keepTime: Long?, fresh: Boolean = true, autoIfEmpty: Boolean = false) {
         val mine = ++reloadsAsked
         val kept = if (fresh || Kept.tier != tier) null else Kept.book
         val repo = repository
@@ -328,6 +346,9 @@ class MainActivity : Activity() {
                 }
                 updateStatus()
                 updateTimeControls()
+                // No weather on the phone at all (first start, or after Delete): the world weather is fetched
+                // by itself, no question. Never when weather is only old: ship internet is paid by the byte.
+                if (autoIfEmpty && index.isEmpty && Running.job == null && !Kept.autoCancelled) startAllAreas()
             }
             // The tracks of the lows take every forecast time, so they come a moment after the chart.
             val storms = repository.cachedStormsList()
@@ -343,6 +364,11 @@ class MainActivity : Activity() {
         val current = book ?: return
         val times = current.index.times
         if (times.isEmpty()) return
+        // Free, at the end of its day: say what Pro gives instead of nothing
+        if (delta > 0 && timeIndex >= times.size - 1 && tier == ForecastTier.FREE) {
+            showProNote()
+            return
+        }
         timeIndex = (timeIndex + delta).coerceIn(0, times.size - 1)
         updateTimeControls()
         val time = times[timeIndex]
@@ -361,7 +387,8 @@ class MainActivity : Activity() {
         val index = book?.index
         val times = index?.times.orEmpty()
         prevHourBtn.isEnabled = times.isNotEmpty() && timeIndex > 0
-        nextHourBtn.isEnabled = times.isNotEmpty() && timeIndex < times.size - 1
+        // Free keeps LATER on at its last time: a press there tells what Pro gives
+        nextHourBtn.isEnabled = times.isNotEmpty() && (timeIndex < times.size - 1 || tier == ForecastTier.FREE)
         hourLabel.text = if (times.isEmpty()) {
             "No weather on the phone"
         } else {
@@ -383,7 +410,14 @@ class MainActivity : Activity() {
     private fun onDownloadPressed() {
         Running.job?.let {
             it.stop()
+            // the world weather cancelled: it does not start again by itself until the app is opened anew
+            if (Running.area == WeatherArea.WORLD) Kept.autoCancelled = true
             onDownloadProgress("Stopping after this file")
+            return
+        }
+        // No weather on the phone at all (or Try again after no internet): the world weather
+        if (book?.index?.isEmpty != false) {
+            startAllAreas()
             return
         }
         val b = mapView.visibleBounds()
@@ -391,11 +425,18 @@ class MainActivity : Activity() {
         val route = routeTiles()
         val routeWithCyclones = if (route.isEmpty()) route else (route + cycloneTiles(repository.cachedStormsList())).distinct()
         val choices = DownloadChoices(
-            routeWithCyclones, Tiles.tilesForBox(b[0], b[1], b[2], b[3]), Tiles.all(), tier,
+            routeWithCyclones, Tiles.tilesForBox(b[0], b[1], b[2], b[3]), tier,
             WeatherArea.ofKey(prefs.getString("download_area", null)),
         )
+        if (choices.rows.isEmpty()) {
+            Toast.makeText(this, "Move the chart over the sea, or add a route, then press again.", Toast.LENGTH_LONG).show()
+            return
+        }
         var tapped: Int? = null
-        AlertDialog.Builder(this)
+        val ask = AlertDialog.Builder(this)
+        // Free on Google Play: more days is one press away here
+        if (tier == ForecastTier.FREE && ProShop.current != null) ask.setNeutralButton("Get Pro, 10 days") { _, _ -> buyPro() }
+        ask
             .setTitle("Download weather, ${DownloadPlan.daysText(tier)}")
             .setSingleChoiceItems(choices.rows.map { it.label }.toTypedArray(), choices.first) { _, which -> tapped = which }
             .setPositiveButton("Download") { dialog, _ ->
@@ -409,11 +450,28 @@ class MainActivity : Activity() {
             .show()
     }
 
+    /** The weather for all sea areas, with the size in the line the chart shows meanwhile. */
+    private fun startAllAreas() {
+        startDownload(WeatherArea.WORLD, AllAreas.tiles())
+    }
+
+    private fun progressWords(area: WeatherArea, done: Int, total: Int): String =
+        if (area == WeatherArea.WORLD) AllAreas.progress(tier, done, total)
+        else if (total == 0) "Downloading weather" else "Downloading weather: $done of $total files"
+
+    /** Download weather, Stop (route, screen), Cancel (the world weather) or Try again (no internet). */
+    private fun downloadLabel(): String = when {
+        Running.job != null -> if (Running.area == WeatherArea.WORLD) "Cancel" else "Stop"
+        Kept.noInternet -> "Try again"
+        else -> DOWNLOAD_LABEL
+    }
+
     private fun startDownload(area: WeatherArea, tiles: List<String>) {
         val keepTime = book?.index?.times?.getOrNull(timeIndex)
-        downloadBtn.text = "Stop"
         Kept.lastResult = null
-        onDownloadProgress("Downloading weather")
+        Kept.noInternet = false
+        Running.area = area
+        onDownloadProgress(progressWords(area, 0, 0))
         val main = Handler(Looper.getMainLooper())
         // Answers go to whichever screen is open then (Running.screen), not to this one: it may have been turned.
         // A route download also takes the sea area of a tropical cyclone near the route.
@@ -428,9 +486,7 @@ class MainActivity : Activity() {
             extraTiles = extra,
             onProgress = { done, total ->
                 main.post {
-                    if (Running.job != null) {
-                        Running.screen?.onDownloadProgress(if (total == 0) "Downloading weather" else "Downloading weather: $done of $total files")
-                    }
+                    if (Running.job != null) Running.screen?.let { it.onDownloadProgress(it.progressWords(area, done, total)) }
                 }
             },
             onDone = { result ->
@@ -441,6 +497,7 @@ class MainActivity : Activity() {
                 }
             },
         )
+        downloadBtn.text = downloadLabel()
     }
 
     private fun onDownloadProgress(text: String) {
@@ -453,7 +510,13 @@ class MainActivity : Activity() {
     private fun onDownloadDone(result: ForecastRepository.DownloadResult, area: WeatherArea, keepTime: Long?) {
         progressText = null
         mapView.progressText = null
-        downloadBtn.text = DOWNLOAD_LABEL
+        // The world weather could not come and the phone has none: one plain line on the chart, and Try again.
+        // At the next start it is tried again by itself.
+        if (result is ForecastRepository.DownloadResult.Failed && area == WeatherArea.WORLD && book?.index?.isEmpty != false) {
+            Kept.noInternet = true
+            mapView.progressText = NO_INTERNET
+        }
+        downloadBtn.text = downloadLabel()
         val say = when (result) {
             is ForecastRepository.DownloadResult.Done ->
                 if (result.files == 0) "The newest weather is already on the phone." else "Weather downloaded."
@@ -467,6 +530,27 @@ class MainActivity : Activity() {
         if (result is ForecastRepository.DownloadResult.Done && area == WeatherArea.ROUTE) recenterOnRoute()
         // a fresh forecast opens at the time nearest to now; a cut-off one stays where the user was
         reloadWeather(if (result is ForecastRepository.DownloadResult.Done) null else keepTime)
+    }
+
+    /** Free stepped past its 1 day: a short note, with Get Pro where Google Play is. */
+    private fun showProNote() {
+        val shop = ProShop.current
+        val dialog = AlertDialog.Builder(this).setTitle("10-day forecast is Pro")
+        if (shop == null) {
+            dialog.setMessage("Free shows 1 day. The 10-day forecast is in WX for Seafarers on Google Play.")
+                .setPositiveButton("OK", null)
+        } else {
+            dialog.setMessage("Free shows 1 day. Pro shows 10 days, for one payment.")
+                .setPositiveButton("Get Pro") { _, _ -> buyPro() }
+                .setNegativeButton("Not now", null)
+        }
+        dialog.show()
+    }
+
+    private fun buyPro() {
+        val shop = ProShop.current ?: return
+        Toast.makeText(this, "Opening Google Play", Toast.LENGTH_SHORT).show()
+        shop.buy(this) { said -> if (!isDestroyed) Toast.makeText(this, said, Toast.LENGTH_LONG).show() }
     }
 
     // ---------- settings and how to use: full pages ----------
@@ -484,6 +568,7 @@ class MainActivity : Activity() {
         var job: ForecastRepository.Job? = null
         var progress: String? = null
         var screen: MainActivity? = null
+        var area: WeatherArea? = null
     }
 
     /** The weather opened for reading, kept outside the screen so a turn of the phone does not read it all again. */
@@ -493,12 +578,17 @@ class MainActivity : Activity() {
         var timeSeconds: Long? = null
         /** What the last download ended with, in words. */
         var lastResult: String? = null
+        /** The world weather was cancelled in this run of the app: it does not start again by itself. */
+        var autoCancelled = false
+        /** The world weather failed for want of internet and the phone has none. */
+        var noInternet = false
     }
 
     companion object {
         /** Intent extra: "PAID" or "FREE" (default when absent). */
         const val EXTRA_TIER = "com.trozovka.wxlite.EXTRA_TIER"
         private const val DOWNLOAD_LABEL = "Download weather"
+        private const val NO_INTERNET = "No internet. Weather comes when the phone is online."
         private val TEAL_BAR = Color.rgb(0, 105, 92)
         private val PANEL = Color.rgb(38, 50, 56)
         private val ON_DARK = Color.rgb(236, 239, 241)

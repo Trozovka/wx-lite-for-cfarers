@@ -17,6 +17,7 @@ kotlin {
             "**/SettingsActivity.kt",
             "**/HowToActivity.kt",
             "**/Pages.kt",
+            "**/ProShop.kt",
             "**/map/MapCanvasView.kt",
             "**/data/AreaStore.kt",
             "**/data/ForecastRepository.kt",

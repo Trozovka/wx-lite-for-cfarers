@@ -130,8 +130,7 @@ class ForecastRepository(
     /**
      * Downloads the weather for [tileIds]. Files already on the phone from the newest model run
      * are not fetched again, so a download that was cut off carries on where it stopped.
-     * When it finishes, weather of other sea areas is removed: the phone then holds exactly
-     * what was asked for. [onProgress] and [onDone] are called on a background thread.
+     * Weather of other sea areas is kept. [onProgress] and [onDone] are called on a background thread.
      */
     fun download(
         tileIds: List<String>,
@@ -233,10 +232,8 @@ class ForecastRepository(
         stormBytes?.let { bytes -> runCatching { writeWhole(File(baseDir, "storms.json"), bytes) } }
         writeWhole(File(baseDir, "manifest.json"), manifestBytes)
 
-        // The phone now holds what was asked for; weather of other areas (an earlier voyage) goes.
-        for (dir in baseDir.listFiles { f -> f.isDirectory }.orEmpty()) {
-            if (dir.name !in tileIds) dir.deleteRecursively()
-        }
+        // Other sea areas stay as they were: a refresh of the route keeps the rest of the world on the chart.
+        // Their age is shown in the status line, and where they have nothing for the time shown they are hatched.
         saveNote(DownloadNote(area, tileIds, complete = true, filesDone = done, filesTotal = total))
         return DownloadResult.Done(done)
     }

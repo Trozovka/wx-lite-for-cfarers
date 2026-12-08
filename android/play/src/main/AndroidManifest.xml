@@ -4,7 +4,9 @@
     <!-- Needed to download the forecast file and for Google Play Billing. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- WxPlayApp puts the Google Play shop in place; the app opens straight on the chart (no start page). -->
     <application
+        android:name="com.trozovka.wx.play.WxPlayApp"
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
@@ -12,18 +14,21 @@
         android:theme="@style/Theme.TrozovkaDark">
 
         <activity
-            android:name=".PlayGateActivity"
+            android:name="com.trozovka.wxlite.MainActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard"
+            android:exported="false" />
+
+        <!-- The launcher entry keeps its old name (it was the start page), so icons on the home screen
+             still work after the update. It now opens the chart straight away. -->
+        <activity-alias
+            android:name="com.trozovka.wx.play.PlayGateActivity"
+            android:targetActivity="com.trozovka.wxlite.MainActivity"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
-
-        <activity
-            android:name="com.trozovka.wxlite.MainActivity"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard"
-            android:exported="false" />
+        </activity-alias>
 
     </application>
 

@@ -14,7 +14,7 @@ class HowToActivity : Activity() {
         Pages.line(this, column, "Weather chart for your voyage. One small download, then it works offline.", 17f)
         for (section in HowTo.sections(tier)) {
             Pages.heading(this, column, section.title, topDp = 22f)
-            for (line in section.lines) Pages.line(this, column, line)
+            for (line in section.shown) Pages.line(this, column, line)
         }
     }
 }
