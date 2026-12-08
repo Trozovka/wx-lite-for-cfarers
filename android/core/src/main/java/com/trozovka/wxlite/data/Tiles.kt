@@ -15,7 +15,8 @@ import kotlin.math.floor
 object Tiles {
     const val TILE_LAT_SIZE = 30
     const val TILE_LON_SIZE = 60
-    val LAT_RANGE = -60..60
+    /** 60 S to 90 N. The band 60 N to 90 N was added in December 2026; until it is published those areas are simply not in the list of files. */
+    val LAT_RANGE = -60..90
     val LON_RANGE = -180..180
 
     /** Python-compatible floored modulo (b must be positive). */

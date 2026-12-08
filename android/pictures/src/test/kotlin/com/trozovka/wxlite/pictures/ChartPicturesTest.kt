@@ -132,5 +132,9 @@ class ChartPicturesTest {
         val partial = SampleWeather.book(dir, maxHour = 24, tiles = routeTiles)
         render("11-route-only-download", partial, 1, 1080, 1380, 15.0, 70.0, 6.0, storms = bertrand, route = route)
         render("12-route-only-no-weather-here", partial, 1, 1080, 1380, 40.0, -30.0, 15.0, storms = bertrand, route = route)
+        // north of 60 N: Norway and the Barents Sea; the areas 60 N to 90 N that are in the folder are drawn, the rest hatched
+        val north = listOf(AreaPoint(58.0, 4.0), AreaPoint(62.5, 4.5), AreaPoint(70.5, 22.0), AreaPoint(69.2, 33.5))
+        render("18-north-of-60-norway-barents", world1, 0, 1080, 1380, 66.0, 20.0, 9.0, route = north)
+        render("19-north-whole-arctic", world1, 0, 2200, 780, 70.0, 0.0, null, landscape = true)
     }
 }

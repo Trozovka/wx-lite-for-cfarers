@@ -57,10 +57,10 @@ class DownloadChoicesTest {
 
     @Test
     fun `the world weather line says the size, for Free and for Pro`() {
-        assertEquals(24, AllAreas.tiles().size)
-        assertEquals("Getting the world weather, about 770 KB...", AllAreas.progress(ForecastTier.FREE, 0, 0))
-        assertEquals("Getting the world weather, about 770 KB: 3 of 120 files", AllAreas.progress(ForecastTier.FREE, 3, 120))
-        assertTrue(AllAreas.progress(ForecastTier.PAID, 0, 0).startsWith("Getting the world weather, about 2."))
+        assertEquals(30, AllAreas.tiles().size)
+        assertEquals("Getting the world weather, about 960 KB...", AllAreas.progress(ForecastTier.FREE, 0, 0))
+        assertEquals("Getting the world weather, about 960 KB: 3 of 120 files", AllAreas.progress(ForecastTier.FREE, 3, 120))
+        assertTrue(AllAreas.progress(ForecastTier.PAID, 0, 0).startsWith("Getting the world weather, about 3."))
     }
 
     @Test

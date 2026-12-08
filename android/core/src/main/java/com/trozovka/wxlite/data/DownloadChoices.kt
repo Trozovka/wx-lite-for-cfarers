@@ -16,7 +16,7 @@ class DownloadChoices(
     /**
      * Your route (only with a route inside the weather limits) and This screen (only with weather in it):
      * cheap refreshes at sea. All sea areas are asked for once, when the phone has no weather at all
-     * ([AllAreas]), not here. Can be empty (no route, chart on land or past 60 N).
+     * ([AllAreas]), not here. Can be empty (no route, chart on land or south of 60 S).
      */
     val rows: List<DownloadChoice> = buildList {
         fun size(tiles: List<String>) = DownloadPlan.sizeText(DownloadPlan.estimateBytes(tiles.size, tier))

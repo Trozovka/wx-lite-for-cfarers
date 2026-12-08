@@ -111,7 +111,8 @@ class ChartRendererTest {
         assertNull(ChartRenderer.messageFor(c, 10.0, 80.0))
         assertEquals(listOf("No weather here.", "Press Download weather."), ChartRenderer.messageFor(c, 10.0, 130.0))
         assertEquals(listOf("No weather here.", "Press Download weather."), ChartRenderer.messageFor(c, 10.0, 130.0 + 360.0))
-        assertEquals(listOf("No weather north of 60 N."), ChartRenderer.messageFor(c, 70.0, 80.0))
+        // north of 60 N is a sea area like the others: not downloaded here, so it says so
+        assertEquals(listOf("No weather here.", "Press Download weather."), ChartRenderer.messageFor(c, 70.0, 80.0))
         assertEquals(listOf("No weather south of 60 S."), ChartRenderer.messageFor(c, -70.0, 80.0))
     }
 

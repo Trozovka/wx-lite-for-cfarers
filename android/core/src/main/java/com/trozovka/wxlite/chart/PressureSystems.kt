@@ -107,9 +107,12 @@ object PressureSystems {
     private fun lowsBeyondEdge(field: WeatherField): List<PressureSystem> {
         val out = ArrayList<PressureSystem>()
         val w = (4.0 / field.stepDeg).roundToInt().coerceAtLeast(1)
-        for (row in intArrayOf(0, field.nLat - 1)) {
-            val inner = if (row == 0) 1 else row - 1
+        // 60 S is always the edge. 60 N is an edge only where there is no weather north of it
+        // (the areas 60 N to 90 N not downloaded, or not published yet).
+        val north = field.rowOf(WeatherField.NORTH_EDGE_LAT.toDouble()).roundToInt()
+        for ((row, inner, outer) in listOf(Triple(0, 1, -1), Triple(north, north - 1, north + 1))) {
             for (c in 0 until field.nLon) {
+                if (outer >= 0 && field.has(outer, c)) continue
                 val p = field.p(row, c)
                 if (p.isNaN() || p >= 1000f) continue
                 val q = field.p(inner, c)

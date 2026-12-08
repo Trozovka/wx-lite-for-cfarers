@@ -44,7 +44,7 @@ class LandMaskTest {
     @Test
     fun `the 2-degree mask agrees and masks are made once`() {
         val two = LandMask.build(shapes, 2)
-        assertEquals(61, two.nLat); assertEquals(180, two.nLon)
+        assertEquals(76, two.nLat); assertEquals(180, two.nLon)
         assertTrue(two.isLand((20 + 60) / 2, (10 + 180) / 2))
         assertFalse(two.isLand((44 + 60) / 2, (-30 + 180) / 2))
         val masks = LandMasks(shapes)

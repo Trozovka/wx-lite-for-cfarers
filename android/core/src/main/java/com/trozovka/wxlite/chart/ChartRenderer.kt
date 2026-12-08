@@ -336,8 +336,8 @@ object ChartRenderer {
                 hatch(tile.latMin.toDouble(), (tile.latMin + Tiles.TILE_LAT_SIZE).toDouble(), tile.lonMin + shift, tile.lonMin + Tiles.TILE_LON_SIZE + shift)
             }
         }
-        // north of 60 N and south of 60 S there is never weather data
-        hatch(WeatherField.LAT_MAX.toDouble(), 90.0, v.lonLeft, v.lonRight)
+        // south of 60 S there is never weather data (north of 60 N an area not on the phone is hatched above)
+        if (WeatherField.LAT_MAX < 90) hatch(WeatherField.LAT_MAX.toDouble(), 90.0, v.lonLeft, v.lonRight)
         hatch(-90.0, WeatherField.LAT_MIN.toDouble(), v.lonLeft, v.lonRight)
         s.pathStroke(pal.hatch, 1f * v.density)
     }
@@ -902,7 +902,7 @@ object ChartRenderer {
             c.progress != null -> listOf(c.progress)
             else -> listOf("No weather on the phone.", "Press Download weather.")
         }
-        if (centreLat > WeatherField.LAT_MAX) return listOf("No weather north of 60 N.")
+        if (centreLat > WeatherField.LAT_MAX) return listOf("No weather north of ${WeatherField.LAT_MAX} N.")
         if (centreLat < WeatherField.LAT_MIN) return listOf("No weather south of 60 S.")
         val f = model.field
         val has = f.has(f.rowOf(centreLat).roundToInt().coerceIn(0, f.nLat - 1), f.colOf(MapTransform.normLon(centreLon)).roundToInt())

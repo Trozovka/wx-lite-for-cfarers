@@ -115,7 +115,7 @@ class ForecastRepository(
 
     sealed class DownloadResult {
         /** [files] = 0 means the phone already had the newest weather. */
-        data class Done(val files: Int) : DownloadResult()
+        data class Done(val files: Int, val notPublished: Int = 0) : DownloadResult()
         data class Stopped(val done: Int, val total: Int) : DownloadResult()
         data class Failed(val message: String, val done: Int, val total: Int) : DownloadResult()
     }
@@ -175,8 +175,10 @@ class ForecastRepository(
         // What is needed: every file of the asked areas, less the ones already here from this run.
         val needed = LinkedHashMap<String, MutableList<Int>>()
         val header = ByteArray(WxlFile.HEADER_SIZE)
+        var notPublished = 0
         for (tileId in tileIds) {
-            val files = tiles.optJSONObject(tileId)?.optJSONObject("files") ?: continue
+            // an area not in the published list (60 N to 90 N before it was published) is left out, no error
+            val files = tiles.optJSONObject(tileId)?.optJSONObject("files") ?: run { notPublished++; null } ?: continue
             val hours = files.keys().asSequence().mapNotNull { it.toIntOrNull() }.filter { it <= tier.maxHour }.sorted().toList()
             val missing = hours.filter { hour ->
                 val file = tileFile(tileId, hour)
@@ -235,7 +237,7 @@ class ForecastRepository(
         // Other sea areas stay as they were: a refresh of the route keeps the rest of the world on the chart.
         // Their age is shown in the status line, and where they have nothing for the time shown they are hatched.
         saveNote(DownloadNote(area, tileIds, complete = true, filesDone = done, filesTotal = total))
-        return DownloadResult.Done(done)
+        return DownloadResult.Done(done, notPublished)
     }
 
     /** Written to a spare name first and then renamed, so a cut-off download never leaves half a file. */

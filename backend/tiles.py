@@ -8,9 +8,9 @@ covering the ship's saved position.
 
 Covers -60 to 90 latitude: 30-degree lat bands x 60-degree lon bands = 30 tiles.
 The band 60 N to 90 N (Norwegian Sea, Iceland, Gulf of Bothnia, Bering Sea,
-Gulf of Alaska, Hudson Bay, Arctic) is extra: app versions up to 1.2.7 / Play
-1.0.8 know only the 24 tiles from 60 S to 60 N and never ask for these six, so
-publishing them changes nothing for those versions.
+Gulf of Alaska, Hudson Bay, Arctic) is extra: app versions up to 1.2.6 / Play
+1.0.7 know only the 24 tiles from 60 S to 60 N and never ask for these six, so
+publishing them changes nothing for those versions. 1.2.7 / Play 1.0.8 use all 30.
 """
 
 TILE_LAT_SIZE = 30

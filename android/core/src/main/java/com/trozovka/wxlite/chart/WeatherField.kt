@@ -6,13 +6,13 @@ import kotlin.math.sqrt
 
 /**
  * The weather of one forecast time, all downloaded sea areas joined into one
- * grid: 60 S to 60 N, all the way round the world. A point with no weather
+ * grid: 60 S to 90 N, all the way round the world. A point with no weather
  * (area not downloaded) holds NaN pressure.
  *
  * One grid instead of one per area means isobars, lows and the tint carry on
  * across the joins between areas and across longitude 180.
  *
- * Row 0 is 60 S, the last row is 60 N. Column 0 is 180 W; columns wrap, so the
+ * Row 0 is 60 S, the last row is 90 N (the pole: every column the same point). Column 0 is 180 W; columns wrap, so the
  * column after the last one is column 0 again.
  */
 class WeatherField(val stepDeg: Int) {
@@ -85,7 +85,9 @@ class WeatherField(val stepDeg: Int) {
 
     companion object {
         const val LAT_MIN = -60
-        const val LAT_MAX = 60
+        const val LAT_MAX = 90
+        /** The northern edge of the first 24 sea areas. North of it the weather may not be on the phone (or not published yet). */
+        const val NORTH_EDGE_LAT = 60
         const val MS_TO_KNOTS = 1.943844
 
         /** Grid spacing of a file in whole degrees (1 for days 1 to 3, 2 for days 4 to 10). */

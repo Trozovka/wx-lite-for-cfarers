@@ -50,7 +50,7 @@ internet when you press **Download weather**. The size is shown before the downl
   carries on where it stopped; weather already on the phone is not downloaded twice.
 - Earlier/Later buttons to step through the forecast, with the valid UTC date and time. The chart opens at the time nearest to now.
 - Works fully offline after a download. Where no weather is downloaded the chart is hatched and says so.
-- Weather covers 60 S to 60 N all the way round the world (see Coverage below).
+- Weather covers 60 S to 90 N all the way round the world (see Coverage below).
 - Free: 1-day forecast. Pro unlock (one-time, inside the app): 10-day forecast.
 
 How much is downloaded (measured December 2026): a route through two sea areas is about 60 KB for 1 day and
@@ -58,11 +58,13 @@ about 200 KB for 10 days; the whole world is about 0.7 MB for 1 day and about 2.
 
 ### Coverage
 
-Every sea from 60 S to 60 N, all longitudes, across 180 without a break: 24 sea areas of 30 x 60 degrees.
-This takes in the Mediterranean, the Black Sea, the North Sea up to 60 N, the southern Baltic, both coasts of
-the USA and the whole tropics. Not covered: north of 60 N (Norwegian Sea, Iceland, Gulf of Bothnia, northern
-Gulf of Finland, Bering Sea north of 60 N, Gulf of Alaska head, Hudson Bay, Arctic) and south of 60 S
-(Antarctic waters). A deep low whose centre is past 60 N or 60 S is still marked at the edge.
+Every sea from 60 S to 90 N, all longitudes, across 180 without a break: 30 sea areas of 30 x 60 degrees.
+This takes in the Mediterranean, the Black Sea, the North Sea, the whole Baltic, Norway, the Barents Sea
+(Murmansk), Iceland, the Bering Sea, Alaska, both coasts of the USA and the whole tropics. Not covered:
+south of 60 S (Antarctic waters). A deep low whose centre is past 60 S is still marked at the edge.
+The six areas north of 60 N were added in December 2026; where they are not on the phone the chart is hatched.
+The chart is a plain latitude and longitude grid, so far north it is stretched east to west (at 80 N a degree
+of longitude is drawn about six times too wide); the weather on it is still right.
 The grid is 1 degree for days 1 to 3 and 2 degrees for days 4 to 10.
 
 ### Get the app

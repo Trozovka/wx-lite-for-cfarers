@@ -22,7 +22,7 @@ class ChartModelTest {
     fun `sea areas with no weather are listed`() {
         val f = WeatherField.of(listOf(TestFields.tile(0, 60) { _, _ -> 1010f }, TestFields.tile(30, 60) { _, _ -> 1010f }))!!
         val model = ChartModel.build(f)
-        assertEquals(22, model.missingTiles.size)
+        assertEquals(28, model.missingTiles.size)
         assertTrue(TileBox(0, 60) !in model.missingTiles)
         assertTrue(TileBox(0, 120) in model.missingTiles)
         assertTrue(ChartModel.build(TestFields.flat()).missingTiles.isEmpty())

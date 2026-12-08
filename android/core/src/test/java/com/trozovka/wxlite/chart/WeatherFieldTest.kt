@@ -13,7 +13,7 @@ class WeatherFieldTest {
     fun `one sea area lands at its own place and the rest stays empty`() {
         val f = WeatherField.of(listOf(TestFields.tile(0, 60) { lat, lon -> (1000 + lat + lon / 10).toFloat() }))!!
         assertEquals(1, f.stepDeg)
-        assertEquals(121, f.nLat)
+        assertEquals(151, f.nLat)       // 60 S to 90 N
         assertEquals(360, f.nLon)
         // 10 N 70 E is in the area
         val r = f.rowOf(10.0).toInt(); val c = f.colOf(70.0).toInt()
@@ -51,7 +51,7 @@ class WeatherFieldTest {
     fun `the coarser grid of days 4 to 10 makes a 2-degree field`() {
         val f = WeatherField.of(listOf(TestFields.tile(30, -60, step = 2) { _, _ -> 1000f }))!!
         assertEquals(2, f.stepDeg)
-        assertEquals(61, f.nLat)
+        assertEquals(76, f.nLat)
         assertEquals(180, f.nLon)
         assertTrue(f.has(f.rowOf(40.0).toInt(), f.colOf(-30.0).toInt()))
     }

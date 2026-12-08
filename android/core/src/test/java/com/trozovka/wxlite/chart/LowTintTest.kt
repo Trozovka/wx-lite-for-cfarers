@@ -63,7 +63,7 @@ class LowTintTest {
         val f = TestFields.flat(990f)      // everything below 1000
         val t = LowTint.area(f, 1000.0)
         assertEquals(f.nLat - 1, t.pieces)     // one bar per row of squares, right round the world
-        assertEquals(360.0 * 120.0, areaOf(t), 0.001)
+        assertEquals(360.0 * 150.0, areaOf(t), 0.001)      // 60 S to 90 N
     }
 
     @Test

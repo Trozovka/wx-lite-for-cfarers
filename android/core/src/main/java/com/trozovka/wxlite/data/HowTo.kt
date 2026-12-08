@@ -30,7 +30,7 @@ object HowTo {
             "LEGEND, bottom left, shows it all on the chart.",
         )),
         Section("GOOD TO KNOW", listOf(
-            "Weather covers 60 S to 60 N, all the way round.",
+            "Weather covers 60 S to 90 N, all the way round.",
             "Areas you do not refresh keep their older forecast. The status line says so.",
             "A route download also takes a tropical cyclone near your route.",
             "Planning aid only. Use official forecasts and warnings (NAVTEX, SafetyNET).",

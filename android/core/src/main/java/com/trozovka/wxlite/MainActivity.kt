@@ -21,6 +21,7 @@ import com.trozovka.wxlite.chart.LandMasks
 import com.trozovka.wxlite.chart.LandShape
 import com.trozovka.wxlite.map.CoastlineData
 import com.trozovka.wxlite.chart.StormTracks
+import com.trozovka.wxlite.chart.WeatherField
 import com.trozovka.wxlite.data.AllAreas
 import com.trozovka.wxlite.data.AreaStore
 import com.trozovka.wxlite.data.DownloadChoices
@@ -273,11 +274,11 @@ class MainActivity : Activity() {
         if (recenter) recenterOnRoute()
     }
 
-    /** Opens at the first waypoint inside the weather limits (60 S to 60 N); a route that starts
+    /** Opens at the first waypoint inside the weather limits (60 S to 90 N); a route that starts
      * further north would otherwise open on a part of the chart with nothing on it. */
     private fun recenterOnRoute() {
         val points = areaStore.get()
-        (points.firstOrNull { it.lat in -60.0..60.0 } ?: points.firstOrNull())?.let { mapView.centerOn(it.lat, it.lon) }
+        (points.firstOrNull { it.lat in WeatherField.LAT_MIN.toDouble()..WeatherField.LAT_MAX.toDouble() } ?: points.firstOrNull())?.let { mapView.centerOn(it.lat, it.lon) }
     }
 
     private fun updateCrosshairLabel() {
@@ -503,7 +504,8 @@ class MainActivity : Activity() {
         downloadBtn.text = downloadLabel()
         val say = when (result) {
             is ForecastRepository.DownloadResult.Done ->
-                if (result.files == 0) "The newest weather is already on the phone." else "Weather downloaded."
+                if (result.notPublished > 0 && result.files == 0) "No weather is published for that area yet."
+                else if (result.files == 0) "The newest weather is already on the phone." else "Weather downloaded."
             is ForecastRepository.DownloadResult.Stopped -> "Download stopped. ${result.done} of ${result.total} files are on the phone."
             is ForecastRepository.DownloadResult.Failed -> "Download did not finish. Check the internet and press Download weather again."
         }

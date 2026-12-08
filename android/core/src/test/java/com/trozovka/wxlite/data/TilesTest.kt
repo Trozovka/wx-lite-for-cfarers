@@ -31,7 +31,7 @@ class TilesTest {
 
     @Test
     fun `returns null outside the covered latitude range, matching Python`() {
-        assertNull(Tiles.tileForPosition(60.0, 0.0)) // upper bound excluded
+        assertNull(Tiles.tileForPosition(90.0, 0.0)) // upper bound (the pole) excluded
         assertNull(Tiles.tileForPosition(-60.01, 0.0)) // just below lower bound
     }
 
@@ -93,5 +93,23 @@ class TilesTest {
         // the short way round 180: a route from 170 E to 170 W and a storm at 10 S 178 W
         assertEquals(listOf("lat-30_lon-180"), Tiles.cycloneTilesNearRoute(listOf(Pair(5.0, 170.0), Pair(5.0, -170.0)), listOf(Pair(-8.0, -178.0))))
         assertTrue(Tiles.cycloneTilesNearRoute(emptyList(), near).isEmpty())
+    }
+
+    @Test
+    fun `the sea north of 60 N - six more areas, the same names as backend tiles_py`() {
+        assertEquals("lat60_lon0", Tiles.tileForPosition(60.0, 0.0))
+        assertEquals("lat60_lon0", Tiles.tileForPosition(68.97, 33.08))      // Murmansk
+        assertEquals("lat60_lon0", Tiles.tileForPosition(68.44, 17.43))      // Narvik
+        assertEquals("lat60_lon0", Tiles.tileForPosition(60.39, 5.32))       // Bergen
+        assertEquals("lat60_lon0", Tiles.tileForPosition(60.17, 24.94))      // Helsinki
+        assertEquals("lat60_lon-180", Tiles.tileForPosition(61.1, -146.3))   // Valdez
+        assertEquals(30, Tiles.all().size)
+        assertEquals(6, Tiles.all().count { it.startsWith("lat60_") })
+        // a route from the North Sea to Murmansk takes the northern areas
+        val route = listOf(Pair(57.0, 3.0), Pair(62.0, 4.0), Pair(71.0, 25.0), Pair(69.0, 33.0))
+        assertTrue("lat60_lon0" in Tiles.tilesForRoute(route))
+        // a screen over the Barents Sea
+        assertEquals(listOf("lat60_lon0"), Tiles.tilesForBox(68.0, 78.0, 20.0, 50.0))
+        assertTrue(Tiles.tilesForBox(80.0, 95.0, 0.0, 10.0).contains("lat60_lon0"))
     }
 }

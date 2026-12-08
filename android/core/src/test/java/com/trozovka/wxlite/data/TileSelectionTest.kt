@@ -9,13 +9,13 @@ import org.junit.Test
 class TileSelectionTest {
 
     @Test
-    fun `the whole world is 24 sea areas, each named once`() {
+    fun `the whole world is 30 sea areas, each named once`() {
         val all = Tiles.all()
-        assertEquals(24, all.size)
-        assertEquals(24, all.toSet().size)
+        assertEquals(30, all.size)
+        assertEquals(30, all.toSet().size)
         assertTrue("lat-60_lon-180" in all); assertTrue("lat30_lon120" in all)
         // every one is an area a position can fall in
-        assertEquals(all.toSet(), (-60 until 60 step 30).flatMap { lat -> (-180 until 180 step 60).map { lon -> Tiles.tileForPosition(lat + 1.0, lon + 1.0)!! } }.toSet())
+        assertEquals(all.toSet(), (-60 until 90 step 30).flatMap { lat -> (-180 until 180 step 60).map { lon -> Tiles.tileForPosition(lat + 1.0, lon + 1.0)!! } }.toSet())
     }
 
     @Test
@@ -55,13 +55,12 @@ class TileSelectionTest {
 
     @Test
     fun `waypoints beyond the weather limits`() {
-        // 62 N is outside the weather: nothing to download for that waypoint alone
-        assertTrue(Tiles.tilesForRoute(listOf(Pair(62.0, 20.0))).isEmpty())
-        assertTrue(Tiles.tilesForRoute(listOf(Pair(75.0, 20.0))).isEmpty())
-        // exactly on the limit counts as inside
-        assertEquals(listOf("lat30_lon0"), Tiles.tilesForRoute(listOf(Pair(60.0, 20.0))))
-        // Murmansk to Rotterdam: the leg comes down through 60 N into the weather
-        assertEquals(listOf("lat30_lon0"), Tiles.tilesForRoute(listOf(Pair(69.0, 33.0), Pair(52.0, 4.0))))
+        // north of 60 N is inside the weather now; only south of 60 S is outside
+        assertEquals(listOf("lat60_lon0"), Tiles.tilesForRoute(listOf(Pair(62.0, 20.0))))
+        assertEquals(listOf("lat60_lon0"), Tiles.tilesForRoute(listOf(Pair(89.5, 20.0))))
+        assertTrue(Tiles.tilesForRoute(listOf(Pair(-62.0, 20.0))).isEmpty())
+        // Murmansk to Rotterdam: the northern area, then the North Sea
+        assertEquals(listOf("lat60_lon0", "lat30_lon0"), Tiles.tilesForRoute(listOf(Pair(69.0, 33.0), Pair(52.0, 4.0))))
         assertTrue(Tiles.tilesForRoute(emptyList()).isEmpty())
     }
 
@@ -89,10 +88,10 @@ class TileSelectionTest {
     @Test
     fun `this screen zoomed right out is the whole world, and a box off the weather is nothing`() {
         assertEquals(Tiles.all().toSet(), Tiles.tilesForBox(-90.0, 90.0, -200.0, 200.0).toSet())
-        assertEquals(24, Tiles.tilesForBox(-90.0, 90.0, -200.0, 200.0).size)
+        assertEquals(30, Tiles.tilesForBox(-90.0, 90.0, -200.0, 200.0).size)
         // an upright phone zoomed right out shows about 83 degrees of longitude, all latitudes
-        assertEquals(8, Tiles.tilesForBox(-90.0, 90.0, 40.0, 119.0).size)
-        assertTrue(Tiles.tilesForBox(65.0, 85.0, 0.0, 30.0).isEmpty())
-        assertFalse(Tiles.tilesForBox(55.0, 85.0, 0.0, 30.0).isEmpty())
+        assertEquals(10, Tiles.tilesForBox(-90.0, 90.0, 40.0, 119.0).size)
+        assertEquals(listOf("lat60_lon0"), Tiles.tilesForBox(65.0, 85.0, 0.0, 30.0))
+        assertTrue(Tiles.tilesForBox(-85.0, -65.0, 0.0, 30.0).isEmpty())
     }
 }
