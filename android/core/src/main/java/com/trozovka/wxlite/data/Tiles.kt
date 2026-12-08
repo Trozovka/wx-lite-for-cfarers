@@ -121,4 +121,45 @@ object Tiles {
     }
 
     const val ROUTE_MARGIN_DEG = 0.0
+
+    /** A tropical cyclone this close to the route (degrees, about 900 nm) is downloaded with the route. */
+    const val CYCLONE_REACH_DEG = 15.0
+
+    /**
+     * The sea areas of tropical cyclones near the route. A route download takes only the areas the legs
+     * pass through, so a cyclone just beside the route (a route along 6 N, a cyclone at 5 S) fell in an
+     * area that was not downloaded, and showed with no weather round it: no colour, no gale line.
+     * [cyclonePositions] = every known position of every cyclone (now and forecast). Each one within
+     * [reachDeg] of the route (any point along its legs) adds its own area.
+     */
+    fun cycloneTilesNearRoute(
+        route: List<Pair<Double, Double>>,
+        cyclonePositions: List<Pair<Double, Double>>,
+        reachDeg: Double = CYCLONE_REACH_DEG,
+    ): List<String> {
+        if (route.isEmpty() || cyclonePositions.isEmpty()) return emptyList()
+        // points along the legs, about one degree apart
+        val along = ArrayList<Pair<Double, Double>>()
+        for (i in route.indices) {
+            val (lat, lon) = route[i]
+            along.add(Pair(lat, lon))
+            if (i + 1 < route.size) {
+                val (lat2, lon2) = route[i + 1]
+                val dLon = floorMod(lon2 - lon + 180.0, 360.0) - 180.0
+                val dLat = lat2 - lat
+                val steps = kotlin.math.ceil(maxOf(kotlin.math.abs(dLon), kotlin.math.abs(dLat))).toInt()
+                for (s in 1 until steps) along.add(Pair(lat + dLat * s / steps, lon + dLon * s / steps))
+            }
+        }
+        val ids = LinkedHashSet<String>()
+        for ((cLat, cLon) in cyclonePositions) {
+            val near = along.any { (lat, lon) ->
+                val dLat = cLat - lat
+                val dLon = (floorMod(cLon - lon + 180.0, 360.0) - 180.0) * kotlin.math.cos(Math.toRadians((cLat + lat) / 2.0))
+                dLat * dLat + dLon * dLon <= reachDeg * reachDeg
+            }
+            if (near) tileForPosition(cLat, cLon)?.let { ids.add(it) }
+        }
+        return ids.toList()
+    }
 }

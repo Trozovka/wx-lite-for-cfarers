@@ -5,7 +5,6 @@ import android.app.AlertDialog
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
-import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -25,7 +24,6 @@ import com.trozovka.wxlite.chart.StormTracks
 import com.trozovka.wxlite.data.AreaStore
 import com.trozovka.wxlite.data.DownloadChoices
 import com.trozovka.wxlite.data.DownloadPlan
-import com.trozovka.wxlite.data.UpdateLink
 import com.trozovka.wxlite.data.ForecastRepository
 import com.trozovka.wxlite.data.ForecastTier
 import com.trozovka.wxlite.data.StatusText
@@ -146,7 +144,7 @@ class MainActivity : Activity() {
         val gear = TextView(this).apply {
             text = "\u2699"; textSize = if (isLandscape) 22f else 26f; setTextColor(Color.WHITE); setPadding(24, 0, 24, 0)
             contentDescription = "Settings"
-            setOnClickListener { showSettingsMenu() }
+            setOnClickListener { openSettings() }
         }
 
         val topPanel = LinearLayout(this).apply {
@@ -177,7 +175,7 @@ class MainActivity : Activity() {
             })
             addView(Button(this@MainActivity).apply {
                 text = "How to use"
-                setOnClickListener { showHowTo() }
+                setOnClickListener { openHowTo() }
             }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }
 
@@ -259,6 +257,12 @@ class MainActivity : Activity() {
         if (requestCode == REQUEST_SET_AREA) {
             showRoute(recenter = resultCode == RESULT_OK)
             updateStatus()   // the route may now reach beyond the weather on the phone
+        } else if (requestCode == REQUEST_SETTINGS) {
+            mapView.nightMode = prefs.getBoolean(SettingsActivity.KEY_NIGHT, false)
+            if (data?.getBooleanExtra(SettingsActivity.RESULT_DELETED, false) == true) {
+                Kept.lastResult = null
+                reloadWeather(keepTime = null)
+            }
         }
     }
 
@@ -281,6 +285,10 @@ class MainActivity : Activity() {
     }
 
     private fun routeTiles(): List<String> = Tiles.tilesForRoute(areaStore.get().map { Pair(it.lat, it.lon) })
+
+    /** The sea areas of tropical cyclones near the route, from [storms]. */
+    private fun cycloneTiles(storms: List<com.trozovka.wxlite.chart.Storm>): List<String> =
+        Tiles.cycloneTilesNearRoute(areaStore.get().map { Pair(it.lat, it.lon) }, com.trozovka.wxlite.chart.Storms.positions(storms))
 
     // ---------- the weather on the phone ----------
 
@@ -379,8 +387,11 @@ class MainActivity : Activity() {
             return
         }
         val b = mapView.visibleBounds()
+        // The route row counts the cyclones near the route known so far; the download looks again at the fresh list.
+        val route = routeTiles()
+        val routeWithCyclones = if (route.isEmpty()) route else (route + cycloneTiles(repository.cachedStormsList())).distinct()
         val choices = DownloadChoices(
-            routeTiles(), Tiles.tilesForBox(b[0], b[1], b[2], b[3]), Tiles.all(), tier,
+            routeWithCyclones, Tiles.tilesForBox(b[0], b[1], b[2], b[3]), Tiles.all(), tier,
             WeatherArea.ofKey(prefs.getString("download_area", null)),
         )
         var tapped: Int? = null
@@ -394,7 +405,7 @@ class MainActivity : Activity() {
                 prefs.edit().putString("download_area", choice.area.key).apply()
                 startDownload(choice.area, choice.tileIds)
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton("Cancel") { _, _ -> Toast.makeText(this, "Nothing downloaded", Toast.LENGTH_SHORT).show() }
             .show()
     }
 
@@ -405,8 +416,16 @@ class MainActivity : Activity() {
         onDownloadProgress("Downloading weather")
         val main = Handler(Looper.getMainLooper())
         // Answers go to whichever screen is open then (Running.screen), not to this one: it may have been turned.
+        // A route download also takes the sea area of a tropical cyclone near the route.
+        val routeNow = areaStore.get().map { Pair(it.lat, it.lon) }
+        val extra: (List<com.trozovka.wxlite.chart.Storm>) -> List<String> = if (area == WeatherArea.ROUTE) {
+            { storms -> Tiles.cycloneTilesNearRoute(routeNow, com.trozovka.wxlite.chart.Storms.positions(storms)) }
+        } else {
+            { emptyList() }
+        }
         Running.job = repository.download(
             tiles, area,
+            extraTiles = extra,
             onProgress = { done, total ->
                 main.post {
                     if (Running.job != null) {
@@ -450,150 +469,14 @@ class MainActivity : Activity() {
         reloadWeather(if (result is ForecastRepository.DownloadResult.Done) null else keepTime)
     }
 
-    // ---------- settings ----------
+    // ---------- settings and how to use: full pages ----------
 
-    private fun showSettingsMenu() {
-        // "Check for updates" with the installed version in small letters under it
-        val updates = android.text.SpannableString("Check for updates\nYou have v${versionName()}").apply {
-            val from = indexOf('\n') + 1
-            setSpan(android.text.style.RelativeSizeSpan(0.75f), from, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        }
-        val items = arrayOf<CharSequence>(
-            "How to use",
-            if (mapView.nightMode) "Day chart" else "Night chart",
-            "Delete downloaded weather",
-            updates,
-            "Suggest an improvement",
-            "About",
-        )
-        AlertDialog.Builder(this)
-            .setTitle("Settings")
-            .setItems(items) { _, which ->
-                when (which) {
-                    0 -> showHowTo()
-                    1 -> {
-                        mapView.nightMode = !mapView.nightMode
-                        prefs.edit().putBoolean("chart_night", mapView.nightMode).apply()
-                    }
-                    2 -> confirmDeleteWeather()
-                    3 -> checkForUpdates()
-                    4 -> suggestImprovement()
-                    else -> showAboutDialog()
-                }
-            }
-            .show()
+    private fun openSettings() {
+        startActivityForResult(Intent(this, SettingsActivity::class.java).putExtra(EXTRA_TIER, tier.name), REQUEST_SETTINGS)
     }
 
-    /** Opens the page where a newer version would be, outside the app. The app itself fetches nothing for this. */
-    private fun checkForUpdates() {
-        for (page in UpdateLink.pages(packageName)) {
-            try {
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(page)))
-                return
-            } catch (e: Exception) {
-                // no app for this address: try the next one
-            }
-        }
-        Toast.makeText(this, "No browser found", Toast.LENGTH_LONG).show()
-    }
-
-    private fun confirmDeleteWeather() {
-        if (Running.job != null) {
-            Toast.makeText(this, "A download is running. Press Stop first.", Toast.LENGTH_LONG).show()
-            return
-        }
-        AlertDialog.Builder(this)
-            .setTitle("Delete downloaded weather")
-            .setMessage("All weather is removed from the phone. Your route stays. You can download the weather again at any time.")
-            .setPositiveButton("Delete") { _, _ ->
-                repository.clearCache()
-                Toast.makeText(this, "Weather deleted.", Toast.LENGTH_SHORT).show()
-                reloadWeather(keepTime = null)
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
-    }
-
-    private fun suggestImprovement() {
-        val subject = Uri.encode("${applicationInfo.loadLabel(packageManager)} ${versionName()}")
-        val mail = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$EMAIL?subject=$subject"))
-        try {
-            startActivity(mail)
-        } catch (e: Exception) {
-            Toast.makeText(this, "No mail app on this phone. Write to $EMAIL", Toast.LENGTH_LONG).show()
-        }
-    }
-
-    private fun showHowTo() {
-        val days = if (tier == ForecastTier.PAID) "10 days" else "1 day; Pro gives 10 days"
-        val text = """
-WHAT IT IS
-A weather chart for your voyage that works on very slow internet at sea. One small download gives wind, pressure and tropical cyclones. After that it works offline.
-
-SET UP (once per voyage)
-1. Press ROUTE. Press ADD WAYPOINT for each waypoint (up to 50) and enter it in degrees and minutes. Press N/S and E/W to change hemisphere. Press SAVE.
-2. Press DOWNLOAD WEATHER while you have any internet. Choose Your route, This screen or Whole world. The size is shown before you start.
-3. Read the chart offline.
-
-EVERY DAY
-- Press DOWNLOAD WEATHER again for a fresh forecast (new about every 6 hours). Only new files are downloaded. You can press STOP and carry on later.
-- < EARLIER and LATER > step through the forecast ($days). The chart opens at the time nearest to now.
-- Move the chart with one finger, zoom with two. The position under the crosshair is shown at the bottom.
-
-READING THE CHART
-- Blue-black lines = isobars every 4 hPa, with the pressure written on them. 1000 and 1020 are thicker.
-- L = low, H = high. X marks the centre, the number is the central pressure.
-- Colour = low pressure only: yellow under 1000 hPa, then orange under 992, 984 and 976. Press LATER and watch the colour move.
-- Dashed red line from an L = where the low goes in the next forecast times, with a dot at each time. Under the L: its course and speed.
-- Red symbol with a red line = tropical cyclone and its track. Dots are the positions at each time; the day and hour (UTC) are written at 00. The symbol moves along the track as you press LATER. The track is the warning centre's forecast when the download has it. The coloured low beside it is the weather model's idea of the same storm, and the two can differ a little.
-- Wind barbs: the line points to where the wind comes FROM. Short feather 5 kt, long feather 10 kt, flag 50 kt. Zoom in to see light winds too.
-- Purple dashed line = wind of 34 kt and more (gale). Solid purple line = 48 kt and more (storm). The strongest wind is written inside.
-- L with a small arrow at 60 N or 60 S = a deep low whose centre is beyond the weather limit.
-- Light hatching = no weather downloaded there.
-- Box at the top left = valid time (UTC).
-- Not shown: weather fronts and waves (not in this data).
-
-LEGEND
-Press LEGEND at the bottom left of the chart to see what the colours and lines mean. Press it again to close.
-
-SETTINGS (top right)
-Day chart or Night chart. Delete downloaded weather. Check for updates. Suggest an improvement.
-
-GOOD TO KNOW
-- Weather is given from 60 S to 60 N. Waypoints further north or south are kept, but there is no weather there.
-- Tropical cyclones: NHC (Atlantic, East and Central Pacific) and JTWC (West Pacific, Indian Ocean, Southern Hemisphere).
-- Data: NOAA GFS model. This is a planning aid. Always use official forecasts and warnings (NAVTEX, SafetyNET) for safety decisions.
-""".trimIndent()
-        AlertDialog.Builder(this)
-            .setTitle("How to use")
-            .setMessage(text)
-            .setPositiveButton("Close", null)
-            .show()
-    }
-
-    private fun showAboutDialog() {
-        val tierLabel = if (tier == ForecastTier.PAID) "Pro (10-day forecast)" else "Free (1-day forecast)"
-        val message = "${applicationInfo.loadLabel(packageManager)} v${versionName()}\n$tierLabel\n\n" +
-            "Offline marine weather chart for slow internet at sea. Wind, pressure and tropical cyclones " +
-            "from NOAA (GFS model, NHC) and JTWC, drawn on your phone from small data files: no map pictures are downloaded.\n\n" +
-            "Made by a Master Mariner for seafarers.\nDeveloper: John Winsome Munar\n" +
-            "Website: https://captainmunar.com\nEmail: $EMAIL\nGitHub: github.com/Trozovka\n\n" +
-            "Planning aid only. Not a replacement for official forecasts or warnings."
-        // The website and the email can be tapped: browser and mail app.
-        val linked = android.text.SpannableString(message)
-        fun link(shown: String, uri: String) {
-            val at = message.indexOf(shown)
-            if (at >= 0) linked.setSpan(android.text.style.URLSpan(uri), at, at + shown.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        }
-        link(EMAIL, "mailto:$EMAIL")
-        link("https://captainmunar.com", "https://captainmunar.com")
-        val dialog = AlertDialog.Builder(this)
-            .setTitle("About")
-            .setMessage(linked)
-            .setPositiveButton("Close", null)
-            .show()
-        dialog.findViewById<android.widget.TextView>(android.R.id.message)?.movementMethod =
-            android.text.method.LinkMovementMethod.getInstance()
+    private fun openHowTo() {
+        startActivity(Intent(this, HowToActivity::class.java).putExtra(EXTRA_TIER, tier.name))
     }
 
     /** The download that is running, kept outside the screen so it lives on when the phone is turned. */
@@ -616,11 +499,14 @@ GOOD TO KNOW
         /** Intent extra: "PAID" or "FREE" (default when absent). */
         const val EXTRA_TIER = "com.trozovka.wxlite.EXTRA_TIER"
         private const val DOWNLOAD_LABEL = "Download weather"
-        private const val EMAIL = "hello@captainmunar.com"
         private val TEAL_BAR = Color.rgb(0, 105, 92)
         private val PANEL = Color.rgb(38, 50, 56)
         private val ON_DARK = Color.rgb(236, 239, 241)
 
         private const val REQUEST_SET_AREA = 1001
+        private const val REQUEST_SETTINGS = 1002
+
+        /** True while a download runs (Settings asks before deleting the weather). */
+        fun downloadRunning(): Boolean = Running.job != null
     }
 }

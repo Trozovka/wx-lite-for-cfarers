@@ -26,6 +26,8 @@ class ChartModel(
     val windMaxima: List<WindMax>,
     val missingTiles: List<TileBox>,
     val mask: LandMask? = null,
+    /** The coloured areas of strong wind, one per limit in [WIND_TINT_KNOTS], weakest first. */
+    val windTint: List<TintArea> = emptyList(),
 ) {
     val timeSeconds: Long = field.validTimeSeconds
 
@@ -34,6 +36,8 @@ class ChartModel(
         const val GALE_KNOTS = 34.0
         const val STORM_KNOTS = 48.0
         const val HURRICANE_KNOTS = 64.0
+        /** Wind is coloured from near gale (force 7) up: 28, 34, 48 and 64 kt, each step a shade darker. */
+        val WIND_TINT_KNOTS = doubleArrayOf(28.0, GALE_KNOTS, STORM_KNOTS, HURRICANE_KNOTS)
 
         /** Closed isobars shorter than this many points are specks, not weather, and are left out. */
         private const val MIN_RING_POINTS = 10
@@ -73,7 +77,20 @@ class ChartModel(
                 windMaxima = windMaxima(field, mask),
                 missingTiles = missingTiles(field),
                 mask = inland,
+                windTint = windTint(field, inland),
             )
+        }
+
+        /**
+         * The areas where the wind is at or over each limit of [WIND_TINT_KNOTS]. Worked out with the same
+         * code as the colour of lows, on the wind turned negative ("below minus 34" = "34 kt and more").
+         * Left off deep inland, like the isobars.
+         */
+        fun windTint(field: WeatherField, inland: LandMask? = null): List<TintArea> {
+            val negWind: (Int, Int) -> Float = { r, c ->
+                if (inland != null && inland.isDeepInland(r, c)) Float.NaN else -field.windKnots(r, c)
+            }
+            return WIND_TINT_KNOTS.map { knots -> LowTint.area(field, -knots + 0.001, negWind) }
         }
 
         /** The strongest wind of each gale area: highest wind within about 5 degrees, 34 kt or more. */

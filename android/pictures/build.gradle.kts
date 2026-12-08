@@ -14,6 +14,9 @@ kotlin {
         exclude(
             "**/MainActivity.kt",
             "**/AreaWaypointActivity.kt",
+            "**/SettingsActivity.kt",
+            "**/HowToActivity.kt",
+            "**/Pages.kt",
             "**/map/MapCanvasView.kt",
             "**/data/AreaStore.kt",
             "**/data/ForecastRepository.kt",

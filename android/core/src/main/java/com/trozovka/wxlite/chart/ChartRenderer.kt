@@ -114,7 +114,9 @@ object ChartRenderer {
         drawLand(s, v, c, copies, fill = true)
         val model = c.model
         if (model != null) {
-            drawTint(s, v, model, pal, copies)
+            drawTint(s, v, model.field, model.tint, copies) { pal.tint[it.coerceAtMost(pal.tint.size - 1)] }
+            // strong wind over it, see-through, so the colour of a low still shows under a gale
+            if (pal.windTint != 0) drawTint(s, v, model.field, model.windTint, copies) { pal.windTint }
             drawNoWeatherHatch(s, v, model, pal, copies)
         }
         drawGrid(s, v, pal)
@@ -270,14 +272,13 @@ object ChartRenderer {
 
     // ---------- the colour of lows, areas with no weather ----------
 
-    private fun drawTint(s: ChartSurface, v: ChartView, model: ChartModel, pal: ChartPalette, copies: IntRange) {
-        val f = model.field
+    private inline fun drawTint(s: ChartSurface, v: ChartView, f: WeatherField, tint: List<TintArea>, copies: IntRange, colorOf: (Int) -> Int) {
         val xs = FloatArray(8)
         // Nothing is drawn further out than one grid square past the box: a bar of whole squares can be
         // very long, and its ends are simply pulled in (it is a plain rectangle, so nothing changes in the box).
         val cell = (v.scale * f.stepDeg).toFloat() + 2f
         val minXAllowed = -cell; val maxXAllowed = v.width + cell
-        for ((i, area) in model.tint.withIndex()) {
+        for ((i, area) in tint.withIndex()) {
             if (area.pieces == 0) continue
             s.pathStart()
             for (k in copies) {
@@ -310,7 +311,7 @@ object ChartRenderer {
                 }
             }
             // Not smoothed at the edges: the pieces sit side by side, and smoothing would show the joins.
-            s.pathFill(pal.tint[i.coerceAtMost(pal.tint.size - 1)], antiAlias = false)
+            s.pathFill(colorOf(i), antiAlias = false)
         }
     }
 
@@ -793,29 +794,38 @@ object ChartRenderer {
 
     private fun legendRows(): List<String> = listOf(
         "Low: under 1000, 992, 984, 976 hPa",
+        "Wind: 28, 34, 48, 64 kt and more",
         "Low goes this way",
         "Tropical cyclone and track",
-        "Gale, 34 kt and more",
+        "Gale line, 34 kt",
         "Wind from. Long feather 10 kt",
     )
 
     /** The small Legend button: bottom left of the chart. Big enough for a finger. */
     fun legendButtonBox(s: ChartSurface, v: ChartView): FloatArray {
         val d = v.density
-        val w = s.textWidth(LEGEND_BUTTON, LEGEND_BUTTON_SIZE * d) + 20f * d
-        val h = 30f * d
+        val w = s.textWidth(LEGEND_BUTTON, LEGEND_BUTTON_SIZE * d) + 28f * d
+        val h = 40f * d
         val left = 6f * d
         val bottom = v.height - v.bottomInset - 6f * d
         return floatArrayOf(left, bottom - h, left + w, bottom)
     }
 
-    /** The legend box when open: just above the button. */
+    /** Width of one column of the legend, and how many columns: two when the chart is wide and low (phone sideways). */
+    private fun legendColumns(s: ChartSurface, v: ChartView): Pair<Float, Int> {
+        val d = v.density
+        val colW = LEGEND_SAMPLE * d + 18f * d + legendRows().maxOf { s.textWidth(it, LEGEND_TEXT_SIZE * d, false) } + 10f * d
+        val two = v.width > v.height * 1.5f && colW * 2 + 12f * d <= v.width
+        return Pair(colW, if (two) 2 else 1)
+    }
+
+    /** The legend box when open: just above the button. Sideways it is two columns, so it stays low. */
     fun legendBox(s: ChartSurface, v: ChartView): FloatArray {
         val d = v.density
-        val size = LEGEND_TEXT_SIZE * d
-        val rowH = LEGEND_ROW * d
-        val w = 62f * d + legendRows().maxOf { s.textWidth(it, size, false) } + 10f * d
-        val h = rowH * legendRows().size + 8f * d
+        val (colW, cols) = legendColumns(s, v)
+        val rowsPerCol = (legendRows().size + cols - 1) / cols
+        val w = colW * cols
+        val h = LEGEND_ROW * d * rowsPerCol + 8f * d
         val left = 6f * d
         val bottom = legendButtonBox(s, v)[1] - 4f * d
         return floatArrayOf(left, bottom - h, left + w, bottom)
@@ -836,30 +846,40 @@ object ChartRenderer {
         val rowH = LEGEND_ROW * d
         s.rect(box[0], box[1], box[2], box[3], pal.box, fill = true)
         s.rect(box[0], box[1], box[2], box[3], pal.coast, fill = false, width = 1f * d)
-        val sx = box[0] + 6f * d          // where the sample starts
-        val sw = 50f * d                  // its width
-        val tx = sx + sw + 6f * d
+        val (colW, cols) = legendColumns(s, v)
+        val rowsPerCol = (legendRows().size + cols - 1) / cols
+        val sw = LEGEND_SAMPLE * d        // width of the sample
         legendRows().forEachIndexed { i, text ->
-            val cy = box[1] + 4f * d + rowH * i + rowH / 2f
+            val sx = box[0] + colW * (i / rowsPerCol) + 8f * d      // where the sample starts
+            val tx = sx + sw + 10f * d
+            val cy = box[1] + 4f * d + rowH * (i % rowsPerCol) + rowH / 2f
             when (i) {
                 0 -> for (j in pal.tint.indices) {
                     val l = sx + j * sw / pal.tint.size
-                    s.rect(l, cy - 5f * d, l + sw / pal.tint.size, cy + 5f * d, pal.tint[j], fill = true)
+                    s.rect(l, cy - 6f * d, l + sw / pal.tint.size, cy + 6f * d, pal.tint[j], fill = true)
                 }
                 1 -> {
+                    // the same see-through colour once for 28 kt, twice for 34 kt and so on, as on the chart
+                    val n = ChartModel.WIND_TINT_KNOTS.size
+                    for (j in 0 until n) {
+                        val l = sx + j * sw / n
+                        repeat(j + 1) { s.rect(l, cy - 6f * d, l + sw / n, cy + 6f * d, pal.windTint, fill = true) }
+                    }
+                }
+                2 -> {
                     s.pathStart(); s.pathMove(sx, cy); s.pathLine(sx + sw - 6f * d, cy)
                     s.pathStroke(pal.low, 1.8f * d, floatArrayOf(5f * d, 3.5f * d))
                     arrowHead(s, sx, cy, sx + sw - 5f * d, cy, 7f * d, pal.low)
                 }
-                2 -> {
+                3 -> {
                     s.line(sx, cy, sx + sw, cy, pal.cyclone, 2.6f * d)
                     cycloneSymbol(s, sx + sw * 0.3f, cy, 3.6f * d, pal.cyclone, pal.box, d * 0.6f, southern = false)
                 }
-                3 -> {
+                4 -> {
                     s.pathStart(); s.pathMove(sx, cy); s.pathLine(sx + sw, cy)
                     s.pathStroke(pal.gale, 1.6f * d, floatArrayOf(6f * d, 4f * d))
                 }
-                else -> drawBarb(s, sx + sw * 0.7f, cy + 4f * d, WindBarb.fromComponents(12.6, -2.5), pal.wind, d * 0.72f, southern = false)
+                else -> drawBarb(s, sx + sw * 0.7f, cy + 5f * d, WindBarb.fromComponents(12.6, -2.5), pal.wind, d * 0.85f, southern = false)
             }
             s.text(text, tx, cy + size * 0.36f, size, pal.ink, ALIGN_LEFT, false)
         }
@@ -906,10 +926,12 @@ object ChartRenderer {
 
     /** Below this zoom (dp per degree) the chart shows a whole ocean or more and keeps to the main marks. */
     private const val FAR_OUT_DP_PER_DEGREE = 7.0
-    private const val LEGEND_BUTTON = "Legend"
-    private const val LEGEND_BUTTON_SIZE = 12f
-    private const val LEGEND_TEXT_SIZE = 8.5f
-    private const val LEGEND_ROW = 13.5f
+    private const val LEGEND_BUTTON = "LEGEND"
+    private const val LEGEND_BUTTON_SIZE = 16f
+    private const val LEGEND_TEXT_SIZE = 11.5f
+    private const val LEGEND_ROW = 20f
+    /** Width of the little picture at the start of each legend row, in dp. */
+    private const val LEGEND_SAMPLE = 56f
     private const val LOW_TRACK_STEPS = 4
     private const val LOW_TRACK_HOURS = 48
 }

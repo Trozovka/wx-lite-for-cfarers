@@ -29,4 +29,9 @@ object Storms {
         lonMin: Double,
         lonMax: Double,
     ): List<Storm> = storms.filter { it.lat in latMin..latMax && it.lon in lonMin..lonMax }
+
+    /** Every known position of every storm: where it is now and its forecast track. Bad numbers are left out. */
+    fun positions(storms: List<Storm>): List<Pair<Double, Double>> = storms.flatMap { s ->
+        listOf(Pair(s.lat, s.lon)) + s.track.map { Pair(it.lat, it.lon) }
+    }.filter { !it.first.isNaN() && !it.second.isNaN() }
 }

@@ -73,7 +73,12 @@ class ForecastRepository(
     fun cachedStormsList(): List<Storm> {
         val file = File(baseDir, "storms.json")
         if (!file.exists()) return emptyList()
-        val json = runCatching { JSONObject(file.readText()) }.getOrNull() ?: return emptyList()
+        return runCatching { parseStorms(file.readText()) }.getOrDefault(emptyList())
+    }
+
+    /** Tropical cyclones from the text of a storm file. */
+    private fun parseStorms(text: String): List<Storm> {
+        val json = runCatching { JSONObject(text) }.getOrNull() ?: return emptyList()
         val active = json.optJSONArray("activeStorms") ?: return emptyList()
         val result = ArrayList<Storm>(active.length())
         for (i in 0 until active.length()) {
@@ -133,13 +138,15 @@ class ForecastRepository(
         area: WeatherArea,
         onProgress: (done: Int, total: Int) -> Unit,
         onDone: (DownloadResult) -> Unit,
+        /** More sea areas to take, worked out from the fresh tropical cyclone file (cyclones near the route). */
+        extraTiles: (List<Storm>) -> List<String> = { emptyList() },
     ): Job {
         val job = Job()
         executor.execute {
             var done = 0
             var total = 0
             val result = try {
-                downloadBlocking(tileIds, area, job) { d, t -> done = d; total = t; onProgress(d, t) }
+                downloadBlocking(tileIds, area, job, extraTiles) { d, t -> done = d; total = t; onProgress(d, t) }
             } catch (e: Exception) {
                 Log.w(TAG, "Download failed", e)
                 DownloadResult.Failed(e.message ?: "Unknown error", done, total)
@@ -150,7 +157,10 @@ class ForecastRepository(
         return job
     }
 
-    private fun downloadBlocking(tileIds: List<String>, area: WeatherArea, job: Job, progress: (Int, Int) -> Unit): DownloadResult {
+    private fun downloadBlocking(
+        askedTiles: List<String>, area: WeatherArea, job: Job,
+        extraTiles: (List<Storm>) -> List<String>, progress: (Int, Int) -> Unit,
+    ): DownloadResult {
         // The published address may answer with a redirect. Following it once and then using the
         // final address saves one extra request for every file after this.
         val (manifestBytes, manifestUrl) = fetch("$BASE_URL/manifest.json")
@@ -158,6 +168,10 @@ class ForecastRepository(
         val manifest = JSONObject(String(manifestBytes))
         val run = WeatherIndex.parseRunTime(manifest.optString("run_time"))
         val tiles = manifest.optJSONObject("tiles") ?: return DownloadResult.Failed("The list of weather files could not be read.", 0, 0)
+        // The cyclone file first (a few KB): a cyclone near the route brings its own sea area with it.
+        val stormBytes = runCatching { fetch("$base/storms.json").first }.getOrNull()
+        val extra = stormBytes?.let { bytes -> runCatching { extraTiles(parseStorms(String(bytes))) }.getOrNull() }.orEmpty()
+        val tileIds = (askedTiles + extra).distinct()
 
         // What is needed: every file of the asked areas, less the ones already here from this run.
         val needed = LinkedHashMap<String, MutableList<Int>>()
@@ -216,7 +230,7 @@ class ForecastRepository(
             }
         }
 
-        runCatching { writeWhole(File(baseDir, "storms.json"), fetch("$base/storms.json").first) }
+        stormBytes?.let { bytes -> runCatching { writeWhole(File(baseDir, "storms.json"), bytes) } }
         writeWhole(File(baseDir, "manifest.json"), manifestBytes)
 
         // The phone now holds what was asked for; weather of other areas (an earlier voyage) goes.

@@ -24,6 +24,15 @@
             android:name="com.trozovka.wxlite.AreaWaypointActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard"
             android:exported="false" />
+        <!-- Settings and How to use: full pages. A turn of the phone keeps the page where it was. -->
+        <activity
+            android:name="com.trozovka.wxlite.SettingsActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard"
+            android:exported="false" />
+        <activity
+            android:name="com.trozovka.wxlite.HowToActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard"
+            android:exported="false" />
     </application>
 
 </manifest>

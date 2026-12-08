@@ -44,4 +44,20 @@ class ChartModelTest {
         assertEquals("HURRICANE", ChartRenderer.windWarning(70.0))
         assertEquals(null, ChartRenderer.windWarning(30.0))
     }
+
+    @Test
+    fun `strong wind is coloured by steps of 28, 34, 48 and 64 kt, also where no low is coloured`() {
+        // tropical pressure (no low under 1000 hPa) with a patch of 40 kt wind (21 m/s)
+        val f = TestFields.flat(1010f)
+        for (lat in 5..10) for (lon in 60..70) f.set(lat + 60, lon + 180, 1010f, u = 21, v = 0)
+        val model = ChartModel.build(f)
+        assertTrue("no low colour in the tropics", model.tint.all { it.pieces == 0 })
+        assertEquals(ChartModel.WIND_TINT_KNOTS.size, model.windTint.size)
+        assertTrue("28 kt and more", model.windTint[0].pieces > 0)
+        assertTrue("34 kt and more", model.windTint[1].pieces > 0)
+        assertTrue("nothing at 48 kt", model.windTint[2].pieces == 0)
+        assertTrue("nothing at 64 kt", model.windTint[3].pieces == 0)
+        // light wind everywhere: no wind colour
+        assertTrue(ChartModel.build(TestFields.flat(1010f)).windTint.all { it.pieces == 0 })
+    }
 }

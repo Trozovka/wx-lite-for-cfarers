@@ -135,11 +135,11 @@ class ChartRendererTest {
             val v = view(w, h, 10.0, 60.0, 8.0)
             val closed = Recorder()
             ChartRenderer.draw(closed, v, content(model))
-            assertTrue(closed.texts.any { it.text == "Legend" })
+            assertTrue(closed.texts.any { it.text == "LEGEND" })
             assertTrue("legend rows show while closed", closed.texts.none { it.text.startsWith("Low: under") })
             val open = Recorder()
             ChartRenderer.draw(open, v, content(model, legendOpen = true))
-            assertTrue(open.texts.any { it.text.startsWith("Low: under") } && open.texts.any { it.text == "Legend" })
+            assertTrue(open.texts.any { it.text.startsWith("Low: under") } && open.texts.any { it.text == "LEGEND" })
 
             val button = ChartRenderer.legendButtonBox(closed, v)
             val box = ChartRenderer.legendBox(closed, v)
@@ -166,7 +166,7 @@ class ChartRendererTest {
         for ((w, h) in listOf(411f to 526f, 838f to 297f)) {       // the A54 chart boxes in dp
             val r = Recorder()
             ChartRenderer.draw(r, view(w, h, 10.0, 60.0, MapTransform.minScaleFor(w.toDouble(), h.toDouble())), content(model))
-            for (t in r.texts.filter { it.text.startsWith("VALID") || it.text.startsWith("SURFACE") || it.text == "Legend" }) {
+            for (t in r.texts.filter { it.text.startsWith("VALID") || it.text.startsWith("SURFACE") || it.text == "LEGEND" }) {
                 assertTrue("'${t.text}' outside the box $w x $h", t.left >= 0f && t.right <= w && t.top >= 0f && t.bottom <= h)
             }
         }

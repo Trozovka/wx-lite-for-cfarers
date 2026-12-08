@@ -77,7 +77,7 @@ class ChartPicturesTest {
         // not one flat colour: land, sea and lines are all there
         val colours = HashSet<Int>()
         for (y in 100 until 1300 step 7) for (x in 0 until 1080 step 7) colours.add(s.image.getRGB(x, y))
-        assertTrue("the Legend button is drawn, the legend itself is closed", "Legend" in s.texts && s.texts.none { it.startsWith("Low: under") })
+        assertTrue("the Legend button is drawn, the legend itself is closed", "LEGEND" in s.texts && s.texts.none { it.startsWith("Low: under") })
         assertTrue("picture looks empty", colours.size > 20)
     }
 
@@ -86,7 +86,7 @@ class ChartPicturesTest {
         val s = render("empty-first-start", null, 0, 1080, 1380, 10.0, 100.0, 15.0)
         assertTrue(s.texts.contains("No weather on the phone."))
         assertTrue(s.texts.contains("Press Download weather."))
-        assertTrue("no Legend button without weather", "Legend" !in s.texts)
+        assertTrue("no Legend button without weather", "LEGEND" !in s.texts)
         val d = render("empty-downloading", null, 0, 1080, 1380, 10.0, 100.0, 15.0, progress = "Downloading weather: 12 of 120 files")
         assertTrue(d.texts.contains("Downloading weather: 12 of 120 files"))
         assertTrue("Press Download weather." !in d.texts)
@@ -126,7 +126,9 @@ class ChartPicturesTest {
         render("15-route-landscape-night", world10, 1, 2200, 780, 6.0, 84.0, 13.0, night = true, storms = bertrand, route = route, landscape = true)
         render("16-legend-open-portrait", world10, 1, 1080, 1380, 2.0, 84.0, 15.0, storms = bertrand, route = route, legendOpen = true)
         render("17-legend-open-landscape", world1, 1, 2200, 780, 0.0, 80.0, null, storms = bertrand, route = route, landscape = true, legendOpen = true)
-        val routeTiles = Tiles.tilesForRoute(route.map { Pair(it.lat, it.lon) }).toSet()
+        // as the app downloads it: the areas of the legs, and the area of a tropical cyclone near the route
+        val legs = route.map { Pair(it.lat, it.lon) }
+        val routeTiles = (Tiles.tilesForRoute(legs) + Tiles.cycloneTilesNearRoute(legs, com.trozovka.wxlite.chart.Storms.positions(bertrand))).toSet()
         val partial = SampleWeather.book(dir, maxHour = 24, tiles = routeTiles)
         render("11-route-only-download", partial, 1, 1080, 1380, 15.0, 70.0, 6.0, storms = bertrand, route = route)
         render("12-route-only-no-weather-here", partial, 1, 1080, 1380, 40.0, -30.0, 15.0, storms = bertrand, route = route)

@@ -8,7 +8,7 @@ One app, open source (GPLv3). Free with a 1-day forecast. A one-time Pro unlock 
 
 It reads like a surface weather chart: isobars every 4 hPa, highs and lows, wind barbs, gale areas,
 and tropical cyclones worldwide (Atlantic and East/Central Pacific from NHC; West Pacific typhoons, North Indian Ocean and Southern Hemisphere from JTWC).
-Low pressure is coloured, and only low pressure, so you see at a glance where a low or a typhoon is and where it goes as you press Later.
+Low pressure is coloured yellow to orange and strong wind (28 kt and more) purple, so you see at a glance where a low, a gale or a typhoon is and where it goes as you press Later.
 It downloads small data files (tens to a few hundred KB), not heavy map pictures, then works without internet.
 
 Note: this repo keeps its old name `wx-lite-for-cfarers` on purpose. The app downloads its weather data
@@ -31,21 +31,36 @@ internet when you press **Download weather**. The size is shown before the downl
 ### What it does
 
 - Isobars every 4 hPa with the pressure written on them, H and L with central pressure, land shaded.
-- Colour for lows only: yellow under 1000 hPa, then orange under 992, 984 and 976. The rest of the chart stays plain.
+- Colour for lows: yellow under 1000 hPa, then orange under 992, 984 and 976.
+- Colour for strong wind: a see-through purple from 28 kt, a shade darker at 34, 48 and 64 kt. So a gale shows
+  on a tropical route too, where the pressure seldom falls under 1000 hPa.
 - Where each low goes over the next forecast times (dashed line, course and speed), and the track of each
   tropical cyclone (NHC: Atlantic and East/Central Pacific; JTWC: West Pacific, North Indian Ocean, Southern Hemisphere).
 - Wind barbs that thin out as you zoom out, gale (34 kt) and storm (48 kt) areas outlined, with the strongest wind.
-- Day chart (like a weather fax) and Night chart (dark, for the bridge at night). A small legend on the chart.
+- Day chart (like a weather fax) and Night chart (dark, for the bridge at night). LEGEND button on the chart.
+- Settings (top right) is a full page: How to use, Night chart, Delete downloaded weather, Check for updates,
+  Suggest an improvement, About.
 - Full-screen chart you can move and zoom (no map downloads) and a crosshair that shows the exact lat/lon under it.
 - Route: up to 50 waypoints (degrees and minutes), added one by one. Delete has Undo.
-- Download weather for **Your route**, **This screen** or the **Whole world**. A download that is cut off
+- Download weather for **Your route**, **This screen** or the **Whole world**. A route download also takes the
+  sea area of a tropical cyclone within about 900 nm of the route. A download that is cut off
   carries on where it stopped; weather already on the phone is not downloaded twice.
 - Earlier/Later buttons to step through the forecast, with the valid UTC date and time. The chart opens at the time nearest to now.
 - Works fully offline after a download. Where no weather is downloaded the chart is hatched and says so.
+- Weather covers 60 S to 60 N all the way round the world (see Coverage below).
 - Free: 1-day forecast. Pro unlock (one-time, inside the app): 10-day forecast.
 
 How much is downloaded (measured December 2026): a route through two sea areas is about 60 KB for 1 day and
 about 200 KB for 10 days; the whole world is about 0.7 MB for 1 day and about 2.4 MB for 10 days.
+
+### Coverage
+
+Every sea from 60 S to 60 N, all longitudes, across 180 without a break: 24 sea areas of 30 x 60 degrees.
+This takes in the Mediterranean, the Black Sea, the North Sea up to 60 N, the southern Baltic, both coasts of
+the USA and the whole tropics. Not covered: north of 60 N (Norwegian Sea, Iceland, Gulf of Bothnia, northern
+Gulf of Finland, Bering Sea north of 60 N, Gulf of Alaska head, Hudson Bay, Arctic) and south of 60 S
+(Antarctic waters). A deep low whose centre is past 60 N or 60 S is still marked at the edge.
+The grid is 1 degree for days 1 to 3 and 2 degrees for days 4 to 10.
 
 ### Get the app
 

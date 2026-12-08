@@ -46,6 +46,8 @@ class ChartPalette(
     val box: Int,
     /** Colour of a low, lightest first: below 1000, 992, 984, 976 hPa. */
     val tint: IntArray,
+    /** Colour laid over strong wind, see-through, once per limit: the areas over each other grow darker. */
+    val windTint: Int = 0,
 ) {
     companion object {
         fun rgb(r: Int, g: Int, b: Int): Int = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
@@ -69,6 +71,7 @@ class ChartPalette(
             quietText = rgb(96, 100, 100),
             box = rgb(255, 255, 255),
             tint = intArrayOf(rgb(255, 240, 178), rgb(255, 213, 128), rgb(255, 171, 104), rgb(244, 124, 100)),
+            windTint = (0x2A shl 24) or (130 shl 16) or (30 shl 8) or 160,
         )
 
         val NIGHT = ChartPalette(
@@ -90,6 +93,7 @@ class ChartPalette(
             quietText = rgb(150, 164, 172),
             box = rgb(24, 36, 44),
             tint = intArrayOf(rgb(74, 62, 24), rgb(104, 72, 22), rgb(134, 68, 26), rgb(156, 48, 44)),
+            windTint = (0x30 shl 24) or (200 shl 16) or (120 shl 8) or 230,
         )
     }
 }

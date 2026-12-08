@@ -2,6 +2,7 @@ package com.trozovka.wxlite.data
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -75,5 +76,22 @@ class TilesTest {
         // different tile -- exactly two distinct tiles, both real,
         // neither of them a mid-ocean average.
         assertEquals(listOf("lat0_lon-120", "lat30_lon-60"), tiles)
+    }
+
+    @Test
+    fun `a tropical cyclone beside the route adds its own sea area, a far one does not`() {
+        // Singapore to Suez along about 6 N; Bertrand at 5.5 S 82.8 E is in the area south of the route
+        val route = listOf(Pair(1.2, 103.8), Pair(5.8, 95.0), Pair(5.9, 80.5), Pair(12.0, 51.5), Pair(12.6, 43.4), Pair(29.9, 32.5))
+        assertTrue("lat-30_lon60" !in Tiles.tilesForRoute(route))
+        val near = com.trozovka.wxlite.chart.Storms.positions(listOf(
+            com.trozovka.wxlite.chart.Storm("sh0527", "Bertrand", "TC", 940, -5.5, 82.8,
+                track = listOf(com.trozovka.wxlite.chart.StormFix(1L, -6.9, 81.2))),
+        ))
+        assertEquals(listOf("lat-30_lon60"), Tiles.cycloneTilesNearRoute(route, near))
+        // a storm off Mexico is nowhere near this route
+        assertTrue(Tiles.cycloneTilesNearRoute(route, listOf(Pair(15.0, -105.0))).isEmpty())
+        // the short way round 180: a route from 170 E to 170 W and a storm at 10 S 178 W
+        assertEquals(listOf("lat-30_lon-180"), Tiles.cycloneTilesNearRoute(listOf(Pair(5.0, 170.0), Pair(5.0, -170.0)), listOf(Pair(-8.0, -178.0))))
+        assertTrue(Tiles.cycloneTilesNearRoute(emptyList(), near).isEmpty())
     }
 }
