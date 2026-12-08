@@ -51,7 +51,6 @@ class MainActivity : Activity() {
     private lateinit var areaStore: AreaStore
     private lateinit var repository: ForecastRepository
     private lateinit var tier: ForecastTier
-    private lateinit var introView: View
     private lateinit var statusView: TextView
     private lateinit var mapView: MapCanvasView
     private lateinit var crosshairLabel: TextView
@@ -181,21 +180,6 @@ class MainActivity : Activity() {
         }
         statusView = TextView(this).apply { textSize = if (isLandscape) 12f else 13f; setTextColor(ON_DARK); setPadding(8, 4, 8, 4) }
 
-        // First start: what the app is, in two lines, and the way to the steps. Gone once weather is on the phone.
-        introView = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(TextView(this@MainActivity).apply {
-                textSize = 14f
-                setTextColor(ON_DARK)
-                setPadding(8, 8, 8, 4)
-                text = "Weather chart for your voyage, made for slow internet at sea.\nOne small download, then it works offline."
-            })
-            addView(Button(this@MainActivity).apply {
-                text = "How to use"
-                setOnClickListener { openHowTo() }
-            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-        }
-
         if (isLandscape) {
             // Sideways the screen is short: one thin row holds the buttons, the status line and Settings.
             topPanel.addView(routeBtn)
@@ -210,7 +194,6 @@ class MainActivity : Activity() {
             buttons.addView(downloadBtn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 2f))
             topPanel.addView(buttons, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             topPanel.addView(statusView)
-            topPanel.addView(introView)
             root.addView(header, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             root.addView(topPanel, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }
@@ -400,9 +383,10 @@ class MainActivity : Activity() {
 
     private fun updateStatus() {
         val index = book?.index ?: WeatherIndex(emptyList())
-        introView.visibility = if (index.isEmpty) View.VISIBLE else View.GONE
         val status = StatusText.describe(index, repository.note(), System.currentTimeMillis() / 1000L, routeTiles())
         statusView.text = progressText ?: Kept.lastResult?.let { "$it\n$status" } ?: status
+        // With no weather the chart itself says what is going on (progress, no internet): said once, not here too.
+        statusView.visibility = if (index.isEmpty && mapView.progressText != null) View.GONE else View.VISIBLE
     }
 
     // ---------- download ----------
@@ -559,9 +543,6 @@ class MainActivity : Activity() {
         startActivityForResult(Intent(this, SettingsActivity::class.java).putExtra(EXTRA_TIER, tier.name), REQUEST_SETTINGS)
     }
 
-    private fun openHowTo() {
-        startActivity(Intent(this, HowToActivity::class.java).putExtra(EXTRA_TIER, tier.name))
-    }
 
     /** The download that is running, kept outside the screen so it lives on when the phone is turned. */
     private object Running {

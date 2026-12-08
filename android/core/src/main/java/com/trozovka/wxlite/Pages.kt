@@ -103,8 +103,10 @@ internal object Pages {
             visibility = if (subtitle == null) View.GONE else View.VISIBLE
         }
         texts.addView(under)
-        row.addView(texts, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        row.addView(TextView(a).apply { text = "›"; textSize = 26f; setTextColor(QUIET) })
+        // room between the words and the arrow, so a long line wraps before it
+        row.addView(texts, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(a, 16f) })
+        row.addView(TextView(a).apply { text = "›"; textSize = 26f; setTextColor(QUIET); setPadding(dp(a, 4f), 0, dp(a, 4f), 0) },
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         column.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
             bottomMargin = dp(a, 12f)
         })
