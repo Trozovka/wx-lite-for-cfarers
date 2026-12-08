@@ -6,14 +6,16 @@ coverage was tested and found far too large for satellite bandwidth
 the backend pre-generates every tile; the app downloads only the tile(s)
 covering the ship's saved position.
 
-Covers -60 to 60 latitude (virtually all merchant shipping lanes; polar
-routes are a tiny fraction of traffic and are out of scope for now).
-30-degree lat bands x 60-degree lon bands = 24 tiles.
+Covers -60 to 90 latitude: 30-degree lat bands x 60-degree lon bands = 30 tiles.
+The band 60 N to 90 N (Norwegian Sea, Iceland, Gulf of Bothnia, Bering Sea,
+Gulf of Alaska, Hudson Bay, Arctic) is extra: app versions up to 1.2.7 / Play
+1.0.8 know only the 24 tiles from 60 S to 60 N and never ask for these six, so
+publishing them changes nothing for those versions.
 """
 
 TILE_LAT_SIZE = 30
 TILE_LON_SIZE = 60
-LAT_RANGE = (-60, 60)
+LAT_RANGE = (-60, 90)
 LON_RANGE = (-180, 180)
 
 

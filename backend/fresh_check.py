@@ -12,11 +12,17 @@ import urllib.request
 from datetime import datetime
 
 from fetch import latest_available_run
+from tiles import all_tiles
 
 
 def is_fresh(manifest, now=None):
     run_time = manifest.get("run_time")
     if not run_time:
+        return False
+    # Sea areas added to the job (60 N to 90 N, December 2026) are built at the next start,
+    # not six hours later: published data that lacks any of today's areas counts as stale.
+    published = manifest.get("tiles") or {}
+    if any(t["id"] not in published for t in all_tiles()):
         return False
     return datetime.fromisoformat(run_time) >= latest_available_run(now)
 
