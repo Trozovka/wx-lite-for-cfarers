@@ -7,6 +7,7 @@ import android.text.Editable
 import android.text.InputFilter
 import android.text.InputType
 import android.text.TextWatcher
+import android.text.method.DigitsKeyListener
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
@@ -18,6 +19,7 @@ import android.widget.Toast
 import com.trozovka.wxlite.chart.Coordinates
 import com.trozovka.wxlite.data.AreaPoint
 import com.trozovka.wxlite.data.AreaStore
+import com.trozovka.wxlite.data.WaypointInput
 import com.trozovka.wxlite.data.WaypointList
 
 /**
@@ -287,7 +289,9 @@ class AreaWaypointActivity : Activity() {
 
     private fun minutesInput(hint: String): EditText = EditText(this).apply {
         this.hint = hint
-        inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+        // Takes a comma as well as a point, for phones set to a language that writes 12,5.
+        keyListener = DigitsKeyListener.getInstance("0123456789.,")
+        setRawInputType(InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
         filters = arrayOf(InputFilter.LengthFilter(4))
         setEms(4)
     }
@@ -317,41 +321,34 @@ class AreaWaypointActivity : Activity() {
     }
 
     private fun onSaveClicked() {
-        val points = ArrayList<AreaPoint>()
-        for ((index, row) in list.items.withIndex()) {
-            val latDegText = row.latDeg.text.toString().trim()
-            val lonDegText = row.lonDeg.text.toString().trim()
-            val latMinText = row.latMin.text.toString().trim()
-            val lonMinText = row.lonMin.text.toString().trim()
-
-            // A waypoint with nothing typed in it is simply left out.
-            if (latDegText.isEmpty() && lonDegText.isEmpty() && latMinText.isEmpty() && lonMinText.isEmpty()) continue
-
-            val latDeg = latDegText.toIntOrNull()
-            val latMin = if (latMinText.isEmpty()) 0.0 else latMinText.toDoubleOrNull()
-            val lonDeg = lonDegText.toIntOrNull()
-            val lonMin = if (lonMinText.isEmpty()) 0.0 else lonMinText.toDoubleOrNull()
-
-            if (latDeg == null || lonDeg == null || latMin == null || lonMin == null ||
-                !Coordinates.isValidLat(latDeg, latMin) || !Coordinates.isValidLon(lonDeg, lonMin)
-            ) {
-                Toast.makeText(this, "Waypoint ${index + 1}: check the latitude and longitude.", Toast.LENGTH_LONG).show()
-                scroll.post { scroll.smoothScrollTo(0, row.card.top) }
-                return
-            }
-
-            points.add(
-                AreaPoint(
-                    Coordinates.degMinToDecimal(latDeg, latMin, row.latHemi.text == "N"),
-                    Coordinates.degMinToDecimal(lonDeg, lonMin, row.lonHemi.text == "E"),
-                ),
+        val typed = list.items.map { row ->
+            WaypointInput.Typed(
+                row.latDeg.text.toString(), row.latMin.text.toString(), row.latHemi.text == "N",
+                row.lonDeg.text.toString(), row.lonMin.text.toString(), row.lonHemi.text == "E",
             )
         }
-
-        areaStore.save(points)
-        Toast.makeText(this, if (points.size == 1) "Route saved: 1 waypoint." else "Route saved: ${points.size} waypoints.", Toast.LENGTH_SHORT).show()
-        setResult(RESULT_OK)
-        finish()
+        when (val result = WaypointInput.check(typed)) {
+            is WaypointInput.Result.Problem -> {
+                // Not saved: say which waypoint and what is missing, and put the cursor there.
+                val row = list.items[result.index]
+                val box = when (result.box) {
+                    WaypointInput.Box.LAT_DEG -> row.latDeg
+                    WaypointInput.Box.LAT_MIN -> row.latMin
+                    WaypointInput.Box.LON_DEG -> row.lonDeg
+                    WaypointInput.Box.LON_MIN -> row.lonMin
+                }
+                Toast.makeText(this, result.message, Toast.LENGTH_LONG).show()
+                box.requestFocus()
+                box.error = result.message
+                scroll.post { scroll.smoothScrollTo(0, row.card.top) }
+            }
+            is WaypointInput.Result.Ok -> {
+                areaStore.save(result.points)
+                Toast.makeText(this, WaypointInput.savedMessage(result.points.size), Toast.LENGTH_SHORT).show()
+                setResult(RESULT_OK)
+                finish()
+            }
+        }
     }
 
     companion object {
