@@ -22,13 +22,13 @@ Keywords: marine weather, offline weather, weather fax, GRIB, wind, isobars, hur
 
 ## A small download, made for ship internet
 
-The whole app is **0.7 MB** (under 1 MB). Many phone apps are 50 to 150 MB, which is a lot of data on a satellite link and slow to update at sea. This one installs and updates in seconds, opens at once, and runs well on an older phone.
+The whole app is **0.7 MB** (under 1 MB). Many phone apps are far bigger, which uses a good part of a data allowance at sea. This one can be installed and updated even on a slow link, opens at once, and suits an older or cheaper phone.
 
-It is small because it is written for Android itself, with no heavy app-builder layer and no advertising or tracking code inside. It needs no account and works offline.
+It is small because it is written for Android itself, so the phone already has everything it needs. It carries no advertising and no tracking code, and it needs no account.
 
 ## How it is made
 
-Every change is recorded here on GitHub and checked by automated tests before a version goes out. Each release is signed, and the direct download comes with a checksum so you can check the file. The source code is open for anyone to read.
+Every change is recorded here on GitHub. Automated tests run before a version goes out. Each release is signed, and the direct download comes with a checksum so you can confirm the file is the one I published. The source code is here for anyone to read.
 
 ## For seafarers
 
