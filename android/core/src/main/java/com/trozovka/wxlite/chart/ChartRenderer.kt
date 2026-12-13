@@ -1,6 +1,8 @@
 package com.trozovka.wxlite.chart
 
 import com.trozovka.wxlite.data.AreaPoint
+import com.trozovka.wxlite.data.RouteFile
+import com.trozovka.wxlite.data.RoutePoint
 import com.trozovka.wxlite.data.Tiles
 import com.trozovka.wxlite.map.CoastlinePolygon
 import com.trozovka.wxlite.map.MapTransform
@@ -66,6 +68,8 @@ class ChartContent(
     val progress: String? = null,
     /** Wind speed and pressure units for the words on the chart. The weather itself stays in knots and hPa. */
     val units: ChartUnits = ChartUnits.DEFAULT,
+    /** A route opened from a .gpx or .rtz file, drawn as it is (nothing worked out from it). */
+    val fileRoute: RouteFile? = null,
 )
 
 /**
@@ -132,6 +136,7 @@ object ChartRenderer {
             drawGaleLines(s, v, model, pal)
             drawWind(s, v, model, pal)
         }
+        c.fileRoute?.let { drawFileRoute(s, v, it, pal) }
         drawRouteLine(s, v, c, copies)
 
         // Boxes that are always there are taken first.
@@ -543,6 +548,45 @@ object ChartRenderer {
             }
             // a light edge under the line keeps it readable over isobars
             if (pass == 0) s.pathStroke(c.palette.sea, 5f * d) else s.pathStroke(c.palette.route, 2.4f * d)
+        }
+    }
+
+    /**
+     * The route from a file: its lines, a dot at each waypoint, a ring at each waypoint that is not on a line.
+     * Under the waypoints typed in the app, which stay on top. Legs take the short way round, across 180 unbroken.
+     */
+    private fun drawFileRoute(s: ChartSurface, v: ChartView, route: RouteFile, pal: ChartPalette) {
+        val d = v.density
+        val dots = ArrayList<FloatArray>()
+        for (line in route.lines) {
+            if (line.isEmpty()) continue
+            val lons = DoubleArray(line.size)
+            lons[0] = line[0].lon
+            for (i in 1 until line.size) lons[i] = lons[i - 1] + MapTransform.normLon(line[i].lon - line[i - 1].lon)
+            val copies = copiesFor(v, lons.min(), lons.max())
+            for (pass in 0..1) {
+                s.pathStart()
+                for (k in copies) {
+                    for (i in line.indices) {
+                        val x = v.x(lons[i] + k * 360.0); val y = v.y(line[i].lat)
+                        if (i == 0) s.pathMove(x, y) else s.pathLine(x, y)
+                        if (pass == 0 && visible(v, x, y)) dots.add(floatArrayOf(x, y))
+                    }
+                }
+                if (pass == 0) s.pathStroke(pal.sea, 5f * d) else s.pathStroke(pal.fileRoute, 2.2f * d)
+            }
+        }
+        for (dot in dots) {
+            s.circle(dot[0], dot[1], 3.4f * d, pal.sea, fill = true)
+            s.circle(dot[0], dot[1], 2.4f * d, pal.fileRoute, fill = true)
+        }
+        for (p: RoutePoint in route.marks) {
+            for (k in copiesFor(v, p.lon, p.lon)) {
+                val x = v.x(p.lon + k * 360.0); val y = v.y(p.lat)
+                if (!visible(v, x, y)) continue
+                s.circle(x, y, 4.2f * d, pal.sea, fill = true)
+                s.circle(x, y, 3.4f * d, pal.fileRoute, fill = false, width = 1.6f * d)
+            }
         }
     }
 

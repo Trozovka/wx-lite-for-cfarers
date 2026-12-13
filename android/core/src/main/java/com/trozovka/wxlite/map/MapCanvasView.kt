@@ -22,6 +22,7 @@ import com.trozovka.wxlite.chart.LandShape
 import com.trozovka.wxlite.chart.LowTrack
 import com.trozovka.wxlite.chart.StormPath
 import com.trozovka.wxlite.data.AreaPoint
+import com.trozovka.wxlite.data.RouteFile
 
 /**
  * The chart on the phone: it can be moved with one finger and zoomed with
@@ -55,6 +56,10 @@ class MapCanvasView @JvmOverloads constructor(
 
     /** Day chart (ink on paper, like a weather fax) or night chart (light on dark). */
     var nightMode: Boolean = false
+        set(value) { field = value; invalidate() }
+
+    /** A route opened from a file, shown as it is; null = none. */
+    var fileRoute: RouteFile? = null
         set(value) { field = value; invalidate() }
 
     /** Units for wind speed and pressure on the chart (Settings). */
@@ -160,6 +165,7 @@ class MapCanvasView @JvmOverloads constructor(
                 legendOpen = legendOpen,
                 progress = progressText,
                 units = units,
+                fileRoute = fileRoute,
             ),
         )
         surface.canvas = null

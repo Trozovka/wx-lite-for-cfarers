@@ -29,6 +29,8 @@ import com.trozovka.wxlite.data.DownloadPlan
 import com.trozovka.wxlite.data.ForecastRepository
 import com.trozovka.wxlite.data.ForecastTier
 import com.trozovka.wxlite.data.KeepWeather
+import com.trozovka.wxlite.data.RouteFile
+import com.trozovka.wxlite.data.RouteFileReader
 import com.trozovka.wxlite.data.StatusText
 import com.trozovka.wxlite.data.Tiles
 import com.trozovka.wxlite.data.WeatherArea
@@ -96,6 +98,7 @@ class MainActivity : Activity() {
 
         buildScreen()
         showRoute(recenter = true)
+        loadRouteFile()
         updateCrosshairLabel()
         showNoWeatherYet()
         // A download keeps running when the phone is turned (the screen is built anew): take it over.
@@ -176,7 +179,7 @@ class MainActivity : Activity() {
 
         val routeBtn = Button(this).apply {
             text = "Route"
-            setOnClickListener { startActivityForResult(Intent(this@MainActivity, AreaWaypointActivity::class.java), REQUEST_SET_AREA) }
+            setOnClickListener { askRoute() }
         }
         downloadBtn = Button(this).apply {
             text = downloadLabel()
@@ -259,15 +262,92 @@ class MainActivity : Activity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == REQUEST_SET_AREA) {
+        if (requestCode == REQUEST_ROUTE_FILE) {
+            val uri = data?.data
+            if (resultCode == RESULT_OK && uri != null) readRouteFile(uri)
+            else Toast.makeText(this, "No route file opened", Toast.LENGTH_SHORT).show()
+        } else if (requestCode == REQUEST_SET_AREA) {
             showRoute(recenter = resultCode == RESULT_OK)
             updateStatus()   // the route may now reach beyond the weather on the phone
         } else if (requestCode == REQUEST_SETTINGS) {
             mapView.nightMode = prefs.getBoolean(SettingsActivity.KEY_NIGHT, false)
             mapView.units = SettingsActivity.unitsOf(prefs)
+            loadRouteFile()      // it may have been removed, or come back with Restore
             if (data?.getBooleanExtra(SettingsActivity.RESULT_DELETED, false) == true) {
                 Kept.lastResult = null
                 reloadWeather(keepTime = null)
+            }
+        }
+    }
+
+    /** Route: the waypoints typed in the app (they also choose the weather download), or a route file to show. */
+    private fun askRoute() {
+        AlertDialog.Builder(this)
+            .setTitle("Route")
+            .setItems(arrayOf("Waypoints for the weather download", "Show a route file (.gpx, .rtz)")) { _, which ->
+                if (which == 0) {
+                    startActivityForResult(Intent(this, AreaWaypointActivity::class.java), REQUEST_SET_AREA)
+                } else {
+                    val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                    try {
+                        startActivityForResult(pick, REQUEST_ROUTE_FILE)
+                    } catch (e: Exception) {
+                        Toast.makeText(this, "No file picker on this phone.", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    /** The route file kept on the phone, read off the screen's thread. */
+    private fun loadRouteFile() {
+        val file = SettingsActivity.routeFileOf(this)
+        worker.execute {
+            val route = RouteFile.load(file)
+            runOnUiThread { if (!isDestroyed) mapView.fileRoute = route }
+        }
+    }
+
+    /** Reads the picked file off the screen's thread, keeps it on the phone and shows it. Nothing goes on the internet. */
+    private fun readRouteFile(uri: android.net.Uri) {
+        Toast.makeText(this, "Reading the route file", Toast.LENGTH_SHORT).show()
+        val target = SettingsActivity.routeFileOf(this)
+        worker.execute {
+            var shown: RouteFileReader.Result.Ok? = null
+            var problem: String? = null
+            try {
+                val name = runCatching {
+                    contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                        if (c.moveToFirst()) c.getString(0) else null
+                    }
+                }.getOrNull()
+                when (val result = contentResolver.openInputStream(uri)?.use { RouteFileReader.read(name, it) }) {
+                    null -> problem = "The file could not be opened. Try again."
+                    is RouteFileReader.Result.Problem -> problem = result.message
+                    is RouteFileReader.Result.Ok -> {
+                        result.route.save(target)
+                        shown = result
+                    }
+                }
+            } catch (e: Exception) {
+                Log.w("MainActivity", "Route file could not be read", e)
+                problem = "The file could not be read. Copy it to the phone and try again."
+            }
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                val ok = shown
+                if (ok == null) {
+                    AlertDialog.Builder(this).setTitle("Route file not shown").setMessage(problem).setPositiveButton("OK", null).show()
+                    return@runOnUiThread
+                }
+                val route = ok.route
+                mapView.fileRoute = route
+                (route.lines.firstOrNull()?.firstOrNull() ?: route.marks.firstOrNull())?.let { mapView.centerOn(it.lat, it.lon) }
+                val count = route.pointCount
+                var said = "Route shown: ${route.name.ifEmpty { "route file" }}, $count waypoint${if (count == 1) "" else "s"}."
+                if (ok.skipped > 0) said += " ${ok.skipped} left out: no position."
+                Toast.makeText(this, said, Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -606,6 +686,7 @@ class MainActivity : Activity() {
 
         private const val REQUEST_SET_AREA = 1001
         private const val REQUEST_SETTINGS = 1002
+        private const val REQUEST_ROUTE_FILE = 1003
 
         /** True while a download runs (Settings asks before deleting the weather). */
         fun downloadRunning(): Boolean = Running.job != null

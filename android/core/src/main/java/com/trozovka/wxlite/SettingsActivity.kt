@@ -16,6 +16,7 @@ import com.trozovka.wxlite.chart.WindUnit
 import com.trozovka.wxlite.data.ForecastRepository
 import com.trozovka.wxlite.data.ForecastTier
 import com.trozovka.wxlite.data.KeepWeather
+import com.trozovka.wxlite.data.RouteFile
 import com.trozovka.wxlite.data.StatusText
 import com.trozovka.wxlite.data.UpdateLink
 
@@ -105,6 +106,8 @@ class SettingsActivity : Activity() {
                 keepLine.text = keep().label
             }
         }
+        lateinit var routeLine: android.widget.TextView
+        routeLine = Pages.row(this, column, "Remove the route file", routeFileText()) { confirmRemoveRoute { routeLine.text = routeFileText() } }
         Pages.row(this, column, "Check for updates", "You have v$version") { checkForUpdates() }
         Pages.row(this, column, "Suggest an improvement", "By email to $EMAIL") { suggest(name, version) }
 
@@ -142,6 +145,31 @@ class SettingsActivity : Activity() {
                 dialog.dismiss()
             }
             .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    /** The route file shown on the chart, in a few words. Read once when the page opens: it is a small file. */
+    private fun routeFileText(): String {
+        val route = RouteFile.load(routeFileOf(this)) ?: return "No route file on the chart. Open one with Route on the chart page."
+        val count = route.pointCount
+        return "${route.name.ifEmpty { "Route file" }}, $count waypoint${if (count == 1) "" else "s"}. Your typed waypoints stay."
+    }
+
+    private fun confirmRemoveRoute(done: () -> Unit) {
+        val file = routeFileOf(this)
+        if (!file.exists()) {
+            Toast.makeText(this, "No route file to remove. Open one with Route on the chart page.", Toast.LENGTH_LONG).show()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Remove the route file from the chart?")
+            .setMessage("The file itself stays where it is on the phone. Your typed waypoints stay.")
+            .setPositiveButton("Remove") { _, _ ->
+                file.delete()
+                done()
+                Toast.makeText(this, "Route file removed from the chart", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Cancel") { _, _ -> Toast.makeText(this, "Nothing removed", Toast.LENGTH_SHORT).show() }
             .show()
     }
 
@@ -205,6 +233,9 @@ class SettingsActivity : Activity() {
         const val KEY_KEEP = "keep_weather_days"
         /** Set when weather was deleted for being old: the world weather then waits for Download weather. */
         const val KEY_AUTO_DELETED = "weather_auto_deleted"
+
+        /** Where the route opened from a file is kept: the app's own storage, never backed up to the internet. */
+        fun routeFileOf(context: android.content.Context): java.io.File = java.io.File(context.filesDir, "route-file.txt")
 
         /** The units chosen in Settings: knots and hPa until something else is chosen. */
         fun unitsOf(prefs: android.content.SharedPreferences): ChartUnits =
