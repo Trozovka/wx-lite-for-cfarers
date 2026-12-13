@@ -33,6 +33,8 @@ object HowTo {
             "Weather covers 60 S to 90 N, all the way round.",
             "Areas you do not refresh keep their older forecast. The status line says so.",
             "A route download also takes a tropical cyclone near your route.",
+            "ROUTE also shows a route file (.gpx or .rtz). It downloads nothing.",
+            "Units and how long weather is kept: Settings, top right.",
             "Planning aid only. Use official forecasts and warnings (NAVTEX, SafetyNET).",
         )),
     )

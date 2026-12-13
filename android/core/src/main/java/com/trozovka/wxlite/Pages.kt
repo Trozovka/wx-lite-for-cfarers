@@ -29,8 +29,9 @@ internal object Pages {
     /**
      * Sets up the page and returns the column to put its content in. The page keeps its place
      * when the phone is turned (the manifest stops the restart; the column simply gets wider).
+     * [help] puts the Help button (?) at the right of the bar, where every screen has it.
      */
-    fun page(a: Activity, title: String): LinearLayout {
+    fun page(a: Activity, title: String, help: (() -> Unit)? = null): LinearLayout {
         val root = LinearLayout(a).apply {
             orientation = LinearLayout.VERTICAL
             fitsSystemWindows = true
@@ -56,7 +57,8 @@ internal object Pages {
             textSize = 20f
             setTextColor(Color.WHITE)
             setTypeface(typeface, Typeface.BOLD)
-        })
+        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        if (help != null) bar.addView(helpButton(a, 22f, help), LinearLayout.LayoutParams(dp(a, 56f), dp(a, 56f)))
         root.addView(bar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         val column = LinearLayout(a).apply {
             orientation = LinearLayout.VERTICAL
@@ -69,6 +71,18 @@ internal object Pages {
         root.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         a.setContentView(root)
         return column
+    }
+
+    /** The Help button (?): top bar, right side, left of Settings, on every screen. Opens How to use. */
+    fun helpButton(a: Activity, sizeSp: Float, onClick: () -> Unit): TextView = TextView(a).apply {
+        text = "?"
+        textSize = sizeSp
+        setTextColor(Color.WHITE)
+        setTypeface(typeface, Typeface.BOLD)
+        gravity = Gravity.CENTER
+        contentDescription = "Help"
+        background = ripple(Color.TRANSPARENT, 0f)
+        setOnClickListener { onClick() }
     }
 
     private fun ripple(color: Int, radiusPx: Float): RippleDrawable {

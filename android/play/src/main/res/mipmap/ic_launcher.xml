@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launcher icon for Android 7 and older (no adaptive icons): the whole 2026-12 icon, white tile
+     with the teal edge, drawn from the same shapes as the front layer. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="256"
+    android:viewportHeight="256">
+    <path
+        android:fillColor="#FFFFFF"
+        android:strokeColor="#00695C"
+        android:strokeWidth="6"
+        android:pathData="M60,6H196A54,54 0 0,1 250,60V196A54,54 0 0,1 196,250H60A54,54 0 0,1 6,196V60A54,54 0 0,1 60,6Z" />
+    <path
+        android:fillColor="#FF8A65"
+        android:pathData="M144,80a30,30 0 1,0 60,0a30,30 0 1,0 -60,0z" />
+    <path
+        android:fillColor="#E6F2F0"
+        android:strokeColor="#00695C"
+        android:strokeWidth="10"
+        android:strokeLineJoin="round"
+        android:pathData="M78,152a28,28 0 0,1 2,-56a38,38 0 0,1 72,-10a34,34 0 0,1 30,66z" />
+    <path
+        android:strokeColor="#00695C"
+        android:strokeWidth="10"
+        android:strokeLineCap="round"
+        android:pathData="M52,186q19,-16 38,0t38,0t38,0t38,0" />
+    <path
+        android:strokeColor="#00695C"
+        android:strokeAlpha="0.5"
+        android:strokeWidth="10"
+        android:strokeLineCap="round"
+        android:pathData="M52,212q19,-16 38,0t38,0t38,0t38,0" />
+</vector>

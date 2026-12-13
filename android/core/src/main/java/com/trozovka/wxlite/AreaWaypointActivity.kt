@@ -70,6 +70,9 @@ class AreaWaypointActivity : Activity() {
         )
         countLabel = TextView(this).apply { textSize = 14f; setTextColor(Color.WHITE) }
         top.addView(countLabel)
+        top.addView(Pages.helpButton(this, 22f) {
+            startActivity(android.content.Intent(this, HowToActivity::class.java).putExtra(MainActivity.EXTRA_TIER, intent.getStringExtra(MainActivity.EXTRA_TIER)))
+        }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(8) })
         root.addView(top)
 
         scroll = ScrollView(this)

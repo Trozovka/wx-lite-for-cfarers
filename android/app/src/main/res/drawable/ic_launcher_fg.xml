@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launcher icon front layer: the sun, cloud and waves of the 2026-12 icon (white tile, teal edge).
+     The launcher gives the shape, so the tile itself is left out here. The drawing (256 units) is
+     scaled and centred to stay inside the 66 dp safe circle of the 108 dp icon. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="0.29"
+        android:scaleY="0.29"
+        android:translateX="17.0"
+        android:translateY="14.1">
+        <path
+            android:fillColor="#FF8A65"
+            android:pathData="M144,80a30,30 0 1,0 60,0a30,30 0 1,0 -60,0z" />
+        <path
+            android:fillColor="#E6F2F0"
+            android:strokeColor="#00695C"
+            android:strokeWidth="10"
+            android:strokeLineJoin="round"
+            android:pathData="M78,152a28,28 0 0,1 2,-56a38,38 0 0,1 72,-10a34,34 0 0,1 30,66z" />
+        <path
+            android:strokeColor="#00695C"
+            android:strokeWidth="10"
+            android:strokeLineCap="round"
+            android:pathData="M52,186q19,-16 38,0t38,0t38,0t38,0" />
+        <path
+            android:strokeColor="#00695C"
+            android:strokeAlpha="0.5"
+            android:strokeWidth="10"
+            android:strokeLineCap="round"
+            android:pathData="M52,212q19,-16 38,0t38,0t38,0t38,0" />
+    </group>
+</vector>

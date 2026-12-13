@@ -38,16 +38,32 @@ internet when you press **Download weather**. The size is shown before the downl
   tropical cyclone (NHC: Atlantic and East/Central Pacific; JTWC: West Pacific, North Indian Ocean, Southern Hemisphere).
 - Wind barbs that thin out as you zoom out, gale (34 kt) and storm (48 kt) areas outlined, with the strongest wind.
 - Day chart (like a weather fax) and Night chart (dark, for the bridge at night). LEGEND button on the chart.
-- Opens straight on the chart. Settings (top right) is a full page: How to use, Get Pro and Restore purchase
-  (or Pro), Night chart, Delete downloaded weather, Check for updates, Suggest an improvement, About.
+- Opens straight on the chart. Help (?) and Settings are at the top right of every screen. Settings is a full
+  page: How to use, Night chart, Wind speed (knots, m/s, km/h or Beaufort), Pressure (hPa or inHg), Delete
+  downloaded weather (with the size and time of the last download), Delete old weather by itself (after 7, 14
+  or 30 days, or never), Remove the route file, Backup everything, Restore, Get Pro and Restore purchase
+  (or Pro), Check for updates, Suggest an improvement, About.
+- Units change only the words on the chart. The weather itself stays in knots and hPa, and wind barbs are
+  always knots (a long feather is 10 kt).
 - Full-screen chart you can move and zoom (no map downloads) and a crosshair that shows the exact lat/lon under it.
-- Route: up to 50 waypoints (degrees and minutes), added one by one. Delete has Undo.
+- Route: up to 50 waypoints (degrees and minutes), added one by one. Delete has Undo. These choose the
+  sea areas of a "Your route" download.
+- Route file: Route, then Show a route file, opens a .gpx (rte/rtept, wpt) or .rtz (IEC 61174) file from
+  the phone and draws it over the chart in pink-red, on the day and the night chart. It is only shown:
+  nothing is worked out from it and nothing is downloaded for it. It stays until Settings, Remove the route file.
+  Files over 5 MB or 10000 points are refused with a plain message.
+- Backup everything saves the settings, the typed waypoints and the route file in one small text file
+  you put where you like. Restore shows what a backup holds and asks first; Undo puts things back.
+  The weather and the Pro purchase are not in it (Google Play keeps the purchase).
 - With no weather on the phone (first start, or after Delete) the weather for all sea areas loads by itself,
   with the size shown on the chart and a Cancel button. It never downloads by itself when weather is only old.
 - Download weather refreshes **Your route** or **This screen**, size shown first. Areas not refreshed keep
   their older forecast and the status line says so. A route download also takes the
   sea area of a tropical cyclone within about 900 nm of the route. A download that is cut off
   carries on where it stopped; weather already on the phone is not downloaded twice.
+  The size shown first is worked out from measured file sizes, so it says "about". The choice also
+  says how many bytes the last download used (as Android counted them) and when the weather was made.
+  Nothing extra is asked of the server to show this.
 - Earlier/Later buttons to step through the forecast, with the valid UTC date and time. The chart opens at the time nearest to now.
 - Works fully offline after a download. Where no weather is downloaded the chart is hatched and says so.
 - Weather covers 60 S to 90 N all the way round the world (see Coverage below).
