@@ -64,6 +64,8 @@ class ChartContent(
     val legendOpen: Boolean = false,
     /** While a download runs: its progress in words ("Downloading weather: 3 of 10 files"). */
     val progress: String? = null,
+    /** Wind speed and pressure units for the words on the chart. The weather itself stays in knots and hPa. */
+    val units: ChartUnits = ChartUnits.DEFAULT,
 )
 
 /**
@@ -143,7 +145,7 @@ object ChartRenderer {
         val headerH = header.size * (headerSize + 4f * d) + headerPad
         if (header.isNotEmpty()) placer.reserve(headerLeft, headerTop, headerLeft + headerW, headerTop + headerH)
         val legendButton = if (model != null) legendButtonBox(s, v) else null
-        val legendBox = if (c.legendOpen && model != null) legendBox(s, v) else null
+        val legendBox = if (c.legendOpen && model != null) legendBox(s, v, c.units) else null
         legendButton?.let { placer.reserve(it[0], it[1], it[2], it[3]) }
         legendBox?.let { placer.reserve(it[0], it[1], it[2], it[3]) }
         // the crosshair
@@ -152,7 +154,7 @@ object ChartRenderer {
         if (time != null) {
             drawStorms(s, v, c, time, copies, placer, labels)
             drawSystems(s, v, c, model, time, copies, placer, labels)
-            drawGaleLabels(s, v, model, pal, copies, placer, labels)
+            drawGaleLabels(s, v, model, pal, c.units, copies, placer, labels)
         } else {
             // No weather to give a time: the cyclones are still shown at their reported places.
             drawStorms(s, v, c, Long.MIN_VALUE, copies, placer, labels)
@@ -161,7 +163,7 @@ object ChartRenderer {
         if (model != null) {
             val size = 10f * d
             for (spot in isobarLabelSpots) {
-                val text = spot[2].roundToInt().toString()
+                val text = c.units.pressure.number(spot[2].toDouble())
                 val w = s.textWidth(text, size) + 6f * d
                 val h = size + 4f * d
                 // a wide margin round each number keeps them few and apart
@@ -181,7 +183,7 @@ object ChartRenderer {
                 s.text(line, headerLeft + headerPad, headerTop + headerPad * 0.6f + (headerSize + 4f * d) * (i + 1) - 4f * d, headerSize, pal.ink, ALIGN_LEFT, true)
             }
         }
-        legendBox?.let { drawLegend(s, v, pal, it) }
+        legendBox?.let { drawLegend(s, v, pal, it, c.units) }
         legendButton?.let {
             s.rect(it[0], it[1], it[2], it[3], pal.box, fill = true)
             s.rect(it[0], it[1], it[2], it[3], pal.route, fill = false, width = 1.2f * d)
@@ -502,13 +504,13 @@ object ChartRenderer {
         }
     }
 
-    private fun drawGaleLabels(s: ChartSurface, v: ChartView, model: ChartModel, pal: ChartPalette, copies: IntRange,
+    private fun drawGaleLabels(s: ChartSurface, v: ChartView, model: ChartModel, pal: ChartPalette, units: ChartUnits, copies: IntRange,
                                placer: LabelPlacer, labels: MutableList<() -> Unit>) {
         val d = v.density
         val size = 10.5f * d
         for (max in model.windMaxima.sortedByDescending { it.knots }) {
             val word = windWarning(max.knots) ?: continue
-            val text = "$word ${max.knots.roundToInt()} kt"
+            val text = "$word ${units.wind.format(max.knots)}"
             val w = s.textWidth(text, size) + 6f * d
             val h = size + 5f * d
             for (k in copies) {
@@ -591,7 +593,7 @@ object ChartRenderer {
             val letterSize = (if (sys.beyondEdge || farOut) 19f else 26f) * d
             val valueSize = 11.5f * d
             val smallSize = 9.5f * d
-            val value = sys.hpa.roundToInt().toString()
+            val value = c.units.pressure.number(sys.hpa)
             val third = when {
                 sys.beyondEdge -> if (sys.lat > 0) "centre N of 60 N" else "centre S of 60 S"
                 farOut -> null      // zoomed far out there is no room for course and speed
@@ -792,12 +794,13 @@ object ChartRenderer {
 
     // ---------- header, legend, crosshair, messages ----------
 
-    private fun legendRows(): List<String> = listOf(
-        "Low: under 1000, 992, 984, 976 hPa",
-        "Wind: 28, 34, 48, 64 kt and more",
+    /** The legend lines, in the units chosen. The barb line stays in knots: a feather is 10 kt by definition. */
+    fun legendRows(units: ChartUnits = ChartUnits.DEFAULT): List<String> = listOf(
+        "Low: under " + LowTint.LEVELS.joinToString(", ") { units.pressure.number(it) } + " " + units.pressure.short,
+        "Wind: " + units.wind.list(ChartModel.WIND_TINT_KNOTS.toList()) + " and more",
         "Low goes this way",
         "Tropical cyclone and track",
-        "Gale line, 34 kt",
+        "Gale line, " + units.wind.format(ChartModel.GALE_KNOTS),
         "Wind from. Long feather 10 kt",
     )
 
@@ -812,18 +815,18 @@ object ChartRenderer {
     }
 
     /** Width of one column of the legend, and how many columns: two when the chart is wide and low (phone sideways). */
-    private fun legendColumns(s: ChartSurface, v: ChartView): Pair<Float, Int> {
+    private fun legendColumns(s: ChartSurface, v: ChartView, units: ChartUnits): Pair<Float, Int> {
         val d = v.density
-        val colW = LEGEND_SAMPLE * d + 18f * d + legendRows().maxOf { s.textWidth(it, LEGEND_TEXT_SIZE * d, false) } + 10f * d
+        val colW = LEGEND_SAMPLE * d + 18f * d + legendRows(units).maxOf { s.textWidth(it, LEGEND_TEXT_SIZE * d, false) } + 10f * d
         val two = v.width > v.height * 1.5f && colW * 2 + 12f * d <= v.width
         return Pair(colW, if (two) 2 else 1)
     }
 
     /** The legend box when open: just above the button. Sideways it is two columns, so it stays low. */
-    fun legendBox(s: ChartSurface, v: ChartView): FloatArray {
+    fun legendBox(s: ChartSurface, v: ChartView, units: ChartUnits = ChartUnits.DEFAULT): FloatArray {
         val d = v.density
-        val (colW, cols) = legendColumns(s, v)
-        val rowsPerCol = (legendRows().size + cols - 1) / cols
+        val (colW, cols) = legendColumns(s, v, units)
+        val rowsPerCol = (legendRows(units).size + cols - 1) / cols
         val w = colW * cols
         val h = LEGEND_ROW * d * rowsPerCol + 8f * d
         val left = 6f * d
@@ -835,21 +838,21 @@ object ChartRenderer {
      * True when a tap at ([x], [y]) is for the legend: on the button (opens or closes it) or, when the
      * legend is open, on its box (closes it). Anything else is a tap on the chart.
      */
-    fun isLegendTap(s: ChartSurface, v: ChartView, open: Boolean, x: Float, y: Float): Boolean {
+    fun isLegendTap(s: ChartSurface, v: ChartView, open: Boolean, x: Float, y: Float, units: ChartUnits = ChartUnits.DEFAULT): Boolean {
         fun inside(b: FloatArray) = x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3]
-        return inside(legendButtonBox(s, v)) || (open && inside(legendBox(s, v)))
+        return inside(legendButtonBox(s, v)) || (open && inside(legendBox(s, v, units)))
     }
 
-    private fun drawLegend(s: ChartSurface, v: ChartView, pal: ChartPalette, box: FloatArray) {
+    private fun drawLegend(s: ChartSurface, v: ChartView, pal: ChartPalette, box: FloatArray, units: ChartUnits) {
         val d = v.density
         val size = LEGEND_TEXT_SIZE * d
         val rowH = LEGEND_ROW * d
         s.rect(box[0], box[1], box[2], box[3], pal.box, fill = true)
         s.rect(box[0], box[1], box[2], box[3], pal.coast, fill = false, width = 1f * d)
-        val (colW, cols) = legendColumns(s, v)
-        val rowsPerCol = (legendRows().size + cols - 1) / cols
+        val (colW, cols) = legendColumns(s, v, units)
+        val rowsPerCol = (legendRows(units).size + cols - 1) / cols
         val sw = LEGEND_SAMPLE * d        // width of the sample
-        legendRows().forEachIndexed { i, text ->
+        legendRows(units).forEachIndexed { i, text ->
             val sx = box[0] + colW * (i / rowsPerCol) + 8f * d      // where the sample starts
             val tx = sx + sw + 10f * d
             val cy = box[1] + 4f * d + rowH * (i % rowsPerCol) + rowH / 2f

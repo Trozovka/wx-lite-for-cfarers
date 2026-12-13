@@ -91,6 +91,7 @@ class MainActivity : Activity() {
         mapView.land = land
         masks = LandMasks(land)
         mapView.nightMode = prefs.getBoolean("chart_night", false)
+        mapView.units = SettingsActivity.unitsOf(prefs)
 
         buildScreen()
         showRoute(recenter = true)
@@ -261,6 +262,7 @@ class MainActivity : Activity() {
             updateStatus()   // the route may now reach beyond the weather on the phone
         } else if (requestCode == REQUEST_SETTINGS) {
             mapView.nightMode = prefs.getBoolean(SettingsActivity.KEY_NIGHT, false)
+            mapView.units = SettingsActivity.unitsOf(prefs)
             if (data?.getBooleanExtra(SettingsActivity.RESULT_DELETED, false) == true) {
                 Kept.lastResult = null
                 reloadWeather(keepTime = null)

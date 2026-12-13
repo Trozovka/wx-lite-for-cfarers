@@ -16,6 +16,7 @@ import com.trozovka.wxlite.chart.ChartModel
 import com.trozovka.wxlite.chart.ChartPalette
 import com.trozovka.wxlite.chart.ChartRenderer
 import com.trozovka.wxlite.chart.ChartSurface
+import com.trozovka.wxlite.chart.ChartUnits
 import com.trozovka.wxlite.chart.ChartView
 import com.trozovka.wxlite.chart.LandShape
 import com.trozovka.wxlite.chart.LowTrack
@@ -54,6 +55,10 @@ class MapCanvasView @JvmOverloads constructor(
 
     /** Day chart (ink on paper, like a weather fax) or night chart (light on dark). */
     var nightMode: Boolean = false
+        set(value) { field = value; invalidate() }
+
+    /** Units for wind speed and pressure on the chart (Settings). */
+    var units: ChartUnits = ChartUnits.DEFAULT
         set(value) { field = value; invalidate() }
 
     /** The legend box is open (true) or only its small button shows (false). A tap on the button changes it. */
@@ -154,6 +159,7 @@ class MapCanvasView @JvmOverloads constructor(
                 palette = if (nightMode) ChartPalette.NIGHT else ChartPalette.DAY,
                 legendOpen = legendOpen,
                 progress = progressText,
+                units = units,
             ),
         )
         surface.canvas = null
@@ -185,7 +191,7 @@ class MapCanvasView @JvmOverloads constructor(
 
         override fun onSingleTapUp(e: MotionEvent): Boolean {
             // a tap on the Legend button, or on the open legend, opens or closes it
-            if (model != null && ChartRenderer.isLegendTap(surface, chartView(), legendOpen, e.x, e.y)) {
+            if (model != null && ChartRenderer.isLegendTap(surface, chartView(), legendOpen, e.x, e.y, units)) {
                 legendOpen = !legendOpen
                 playSoundEffect(android.view.SoundEffectConstants.CLICK)
             }

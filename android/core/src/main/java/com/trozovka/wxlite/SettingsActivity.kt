@@ -10,6 +10,9 @@ import android.text.Spanned
 import android.text.method.LinkMovementMethod
 import android.text.style.URLSpan
 import android.widget.Toast
+import com.trozovka.wxlite.chart.ChartUnits
+import com.trozovka.wxlite.chart.PressureUnit
+import com.trozovka.wxlite.chart.WindUnit
 import com.trozovka.wxlite.data.ForecastRepository
 import com.trozovka.wxlite.data.ForecastTier
 import com.trozovka.wxlite.data.UpdateLink
@@ -40,7 +43,7 @@ class SettingsActivity : Activity() {
 
     /**
      * The page, top to bottom: How to use, the forecast you have (Get Pro and Restore purchase, or Pro),
-     * Night chart, Delete downloaded weather, Check for updates, Suggest an improvement, About.
+     * Night chart, Wind speed, Pressure, Delete downloaded weather, Check for updates, Suggest an improvement, About.
      * Each thing is said once: the version only under Check for updates, the email only under Suggest.
      */
     private fun build() {
@@ -77,6 +80,20 @@ class SettingsActivity : Activity() {
             nightLine.text = nightText()
             Toast.makeText(this, if (night) "Night chart on" else "Day chart on", Toast.LENGTH_SHORT).show()
         }
+        lateinit var windLine: android.widget.TextView
+        windLine = Pages.row(this, column, "Wind speed", units().wind.label) {
+            pick("Wind speed", WindUnit.values().map { it.label }, units().wind.ordinal) { i ->
+                prefs.edit().putString(KEY_WIND, WindUnit.values()[i].key).apply()
+                windLine.text = units().wind.label
+            }
+        }
+        lateinit var pressureLine: android.widget.TextView
+        pressureLine = Pages.row(this, column, "Pressure", units().pressure.label) {
+            pick("Pressure", PressureUnit.values().map { it.label }, units().pressure.ordinal) { i ->
+                prefs.edit().putString(KEY_PRESSURE, PressureUnit.values()[i].key).apply()
+                pressureLine.text = units().pressure.label
+            }
+        }
         Pages.row(this, column, "Delete downloaded weather", "Your route stays") { confirmDelete() }
         Pages.row(this, column, "Check for updates", "You have v$version") { checkForUpdates() }
         Pages.row(this, column, "Suggest an improvement", "By email to $EMAIL") { suggest(name, version) }
@@ -99,6 +116,21 @@ class SettingsActivity : Activity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putBoolean(KEY_DELETED, deleted)
+    }
+
+    private fun units(): ChartUnits = unitsOf(prefs)
+
+    /** A short list to choose one from; the choice is kept at once and said in a short message. */
+    private fun pick(title: String, rows: List<String>, current: Int, chosen: (Int) -> Unit) {
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setSingleChoiceItems(rows.toTypedArray(), current) { dialog, which ->
+                chosen(which)
+                Toast.makeText(this, "$title: ${rows[which]}", Toast.LENGTH_SHORT).show()
+                dialog.dismiss()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun nightText() = if (prefs.getBoolean(KEY_NIGHT, false)) "On: light lines on dark" else "Off: dark lines on light"
@@ -153,6 +185,12 @@ class SettingsActivity : Activity() {
     companion object {
         const val RESULT_DELETED = "com.trozovka.wxlite.WEATHER_DELETED"
         const val KEY_NIGHT = "chart_night"
+        const val KEY_WIND = "wind_unit"
+        const val KEY_PRESSURE = "pressure_unit"
+
+        /** The units chosen in Settings: knots and hPa until something else is chosen. */
+        fun unitsOf(prefs: android.content.SharedPreferences): ChartUnits =
+            ChartUnits(WindUnit.ofKey(prefs.getString(KEY_WIND, null)), PressureUnit.ofKey(prefs.getString(KEY_PRESSURE, null)))
         private const val KEY_DELETED = "deleted"
         private const val EMAIL = "hello@captainmunar.com"
         private const val WEBSITE = "https://captainmunar.com"
