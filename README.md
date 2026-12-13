@@ -38,7 +38,7 @@ internet when you press **Download weather**. The size is shown before the downl
   tropical cyclone (NHC: Atlantic and East/Central Pacific; JTWC: West Pacific, North Indian Ocean, Southern Hemisphere).
 - Wind barbs that thin out as you zoom out, gale (34 kt) and storm (48 kt) areas outlined, with the strongest wind.
 - Day chart (like a weather fax) and Night chart (dark, for the bridge at night). LEGEND button on the chart.
-- Opens straight on the chart. Help (?) and Settings are at the top right of every screen. Settings is a full
+- Opens straight on the chart. Settings is at the top right. It is a full
   page: How to use, Night chart, Wind speed (knots, m/s, km/h or Beaufort), Pressure (hPa or inHg), Delete
   downloaded weather (with the size and time of the last download), Delete old weather by itself (after 7, 14
   or 30 days, or never), Remove the route file, Backup everything, Restore, Get Pro and Restore purchase

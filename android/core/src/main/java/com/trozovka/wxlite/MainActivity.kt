@@ -164,9 +164,6 @@ class MainActivity : Activity() {
                 setTextColor(Color.WHITE); textSize = if (isLandscape) 15f else 18f; setTypeface(typeface, android.graphics.Typeface.BOLD)
             }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         }
-        val help = Pages.helpButton(this, if (isLandscape) 20f else 24f) {
-            startActivity(Intent(this, HowToActivity::class.java).putExtra(EXTRA_TIER, tier.name))
-        }.apply { minWidth = (48 * resources.displayMetrics.density).toInt(); minHeight = minWidth }
         val gear = TextView(this).apply {
             text = "\u2699"; textSize = if (isLandscape) 22f else 26f; setTextColor(Color.WHITE); setPadding(24, 0, 24, 0)
             contentDescription = "Settings"
@@ -195,11 +192,9 @@ class MainActivity : Activity() {
             topPanel.addView(routeBtn)
             topPanel.addView(downloadBtn)
             topPanel.addView(statusView, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            topPanel.addView(help)
             topPanel.addView(gear)
             root.addView(topPanel, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         } else {
-            header.addView(help)
             header.addView(gear)
             val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             buttons.addView(routeBtn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
@@ -295,7 +290,7 @@ class MainActivity : Activity() {
             .setTitle("Route")
             .setItems(arrayOf("Waypoints for the weather download", "Show a route file (.gpx, .rtz)")) { _, which ->
                 if (which == 0) {
-                    startActivityForResult(Intent(this, AreaWaypointActivity::class.java).putExtra(EXTRA_TIER, tier.name), REQUEST_SET_AREA)
+                    startActivityForResult(Intent(this, AreaWaypointActivity::class.java), REQUEST_SET_AREA)
                 } else {
                     val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
                     try {

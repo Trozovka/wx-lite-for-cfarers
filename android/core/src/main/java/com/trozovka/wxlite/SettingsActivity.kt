@@ -65,7 +65,7 @@ class SettingsActivity : Activity() {
         tier = if (intent.getStringExtra(MainActivity.EXTRA_TIER) == "PAID" || shop?.isPro == true) ForecastTier.PAID else ForecastTier.FREE
         val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "?"
         val name = applicationInfo.loadLabel(packageManager).toString()
-        val column = Pages.page(this, "Settings") { openHowTo() }
+        val column = Pages.page(this, "Settings")
 
         Pages.row(this, column, "How to use", null) { openHowTo() }
         lateinit var nightLine: android.widget.TextView
