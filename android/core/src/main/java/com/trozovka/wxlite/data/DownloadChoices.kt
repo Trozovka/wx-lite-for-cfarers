@@ -19,7 +19,8 @@ class DownloadChoices(
      * ([AllAreas]), not here. Can be empty (no route, chart on land or south of 60 S).
      */
     val rows: List<DownloadChoice> = buildList {
-        fun size(tiles: List<String>) = DownloadPlan.sizeText(DownloadPlan.estimateBytes(tiles.size, tier))
+        // the published data has bundles (two requests a sea area), so the size is worked out for them
+        fun size(tiles: List<String>) = DownloadPlan.sizeText(DownloadPlan.estimateBytes(tiles.size, tier, bundled = true))
         if (routeTiles.isNotEmpty()) add(DownloadChoice(WeatherArea.ROUTE, routeTiles, "Your route (${size(routeTiles)})"))
         if (screenTiles.isNotEmpty()) add(DownloadChoice(WeatherArea.SCREEN, screenTiles, "This screen (${size(screenTiles)})"))
     }
@@ -42,7 +43,7 @@ object AllAreas {
 
     /** The line on the chart while it comes, with the size: "Getting the world weather, about 770 KB: 3 of 48 files". */
     fun progress(tier: ForecastTier, done: Int, total: Int): String {
-        val line = "Getting the world weather, ${DownloadPlan.sizeText(DownloadPlan.estimateBytes(tiles().size, tier))}"
+        val line = "Getting the world weather, ${DownloadPlan.sizeText(DownloadPlan.estimateBytes(tiles().size, tier, bundled = true))}"
         return if (total == 0) "$line..." else "$line: $done of $total files"
     }
 }

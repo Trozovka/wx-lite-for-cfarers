@@ -28,6 +28,7 @@ import com.trozovka.wxlite.data.DownloadChoices
 import com.trozovka.wxlite.data.DownloadPlan
 import com.trozovka.wxlite.data.ForecastRepository
 import com.trozovka.wxlite.data.ForecastTier
+import com.trozovka.wxlite.data.KeepWeather
 import com.trozovka.wxlite.data.StatusText
 import com.trozovka.wxlite.data.Tiles
 import com.trozovka.wxlite.data.WeatherArea
@@ -106,7 +107,8 @@ class MainActivity : Activity() {
         }
         // After a turn of the phone the weather already opened is used again, at the time that was shown.
         // With no weather at all on the phone the first step is one question: all sea areas, with the size.
-        reloadWeather(keepTime = Kept.timeSeconds, fresh = false, autoIfEmpty = true)
+        // Weather saved longer ago than Settings keeps it is deleted first (never while a download runs).
+        reloadWeather(keepTime = Kept.timeSeconds, fresh = false, autoIfEmpty = true, pruneOld = Running.job == null)
         // Google Play is asked in the background; a change (bought elsewhere, refunded) comes to proListener.
         ProShop.current?.let { it.addListener(proListener); it.check() }
     }
@@ -307,13 +309,15 @@ class MainActivity : Activity() {
      * Shows what is on the phone. [fresh] = read the storage again (after a download or a delete);
      * otherwise weather opened before in this run of the app is used as it is.
      */
-    private fun reloadWeather(keepTime: Long?, fresh: Boolean = true, autoIfEmpty: Boolean = false) {
+    private fun reloadWeather(keepTime: Long?, fresh: Boolean = true, autoIfEmpty: Boolean = false, pruneOld: Boolean = false) {
         val mine = ++reloadsAsked
         val kept = if (fresh || Kept.tier != tier) null else Kept.book
         val repo = repository
         val landMasks = masks
+        val keep = KeepWeather.ofKey(prefs.getString(SettingsActivity.KEY_KEEP, null))
         worker.execute {
-            val newBook = kept ?: repo.index().let { found -> WeatherBook(found, landMasks) { repo.fieldAt(found, it) } }
+            val pruned = if (pruneOld) runCatching { repo.deleteOlderThan(keep.days) }.getOrDefault(0) else 0
+            val newBook = (if (pruned > 0) null else kept) ?: repo.index().let { found -> WeatherBook(found, landMasks) { repo.fieldAt(found, it) } }
             val index = newBook.index
             val at = keepTime?.let { index.times.indexOf(it) }?.takeIf { it >= 0 } ?: index.indexNearest(System.currentTimeMillis() / 1000L)
             val time = index.times.getOrNull(at)
@@ -332,9 +336,16 @@ class MainActivity : Activity() {
                 }
                 updateStatus()
                 updateTimeControls()
+                if (pruned > 0) {
+                    // weather that was only old is gone now: that must not start the world weather by itself
+                    prefs.edit().putBoolean(SettingsActivity.KEY_AUTO_DELETED, true).apply()
+                    Toast.makeText(this, "Weather saved more than ${keep.days} days ago was deleted.", Toast.LENGTH_LONG).show()
+                }
                 // No weather on the phone at all (first start, or after Delete): the world weather is fetched
-                // by itself, no question. Never when weather is only old: ship internet is paid by the byte.
-                if (autoIfEmpty && index.isEmpty && Running.job == null && !Kept.autoCancelled) startAllAreas()
+                // by itself, no question. Never when weather is only old, or was deleted for being old:
+                // ship internet is paid by the byte.
+                if (autoIfEmpty && index.isEmpty && Running.job == null && !Kept.autoCancelled &&
+                    !prefs.getBoolean(SettingsActivity.KEY_AUTO_DELETED, false)) startAllAreas()
             }
             // The tracks of the lows take every forecast time, so they come a moment after the chart.
             val storms = repository.cachedStormsList()
@@ -421,10 +432,11 @@ class MainActivity : Activity() {
         }
         var tapped: Int? = null
         val ask = AlertDialog.Builder(this)
+            .setCustomTitle(dialogTitle("Download weather, ${DownloadPlan.daysText(tier)}",
+                StatusText.lastDownloadText(repository.note(), book?.index?.runSeconds)))
         // Free on Google Play: more days is one press away here
         if (tier == ForecastTier.FREE && ProShop.current != null) ask.setNeutralButton("Get Pro, 10 days") { _, _ -> buyPro() }
         ask
-            .setTitle("Download weather, ${DownloadPlan.daysText(tier)}")
             .setSingleChoiceItems(choices.rows.map { it.label }.toTypedArray(), choices.first) { _, which -> tapped = which }
             .setPositiveButton("Download") { dialog, _ ->
                 // The row is asked from the list itself at this moment, not taken from a remembered tap.
@@ -435,6 +447,19 @@ class MainActivity : Activity() {
             }
             .setNegativeButton("Cancel") { _, _ -> Toast.makeText(this, "Nothing downloaded", Toast.LENGTH_SHORT).show() }
             .show()
+    }
+
+    /** The title of the download choice, with the last download and the age of the weather under it. */
+    private fun dialogTitle(title: String, under: String?): View {
+        val pad = (24 * resources.displayMetrics.density).toInt()
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad, pad, pad / 3)
+            addView(TextView(this@MainActivity).apply {
+                text = title; textSize = 20f; setTypeface(typeface, android.graphics.Typeface.BOLD)
+            })
+            if (under != null) addView(TextView(this@MainActivity).apply { text = under; textSize = 13f; alpha = 0.75f; setPadding(0, pad / 4, 0, 0) })
+        }
     }
 
     /** The weather for all sea areas, with the size in the line the chart shows meanwhile. */
@@ -514,6 +539,7 @@ class MainActivity : Activity() {
         // Said twice: a short message, and the first line of the status until the next download,
         // so the answer to the press is still there for someone who looked away.
         Kept.lastResult = say
+        if (result is ForecastRepository.DownloadResult.Done) prefs.edit().remove(SettingsActivity.KEY_AUTO_DELETED).apply()
         Toast.makeText(this, say, Toast.LENGTH_LONG).show()
         if (result is ForecastRepository.DownloadResult.Done && area == WeatherArea.ROUTE) recenterOnRoute()
         // a fresh forecast opens at the time nearest to now; a cut-off one stays where the user was

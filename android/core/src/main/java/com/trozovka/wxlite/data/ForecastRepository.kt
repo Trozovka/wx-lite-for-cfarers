@@ -1,6 +1,8 @@
 package com.trozovka.wxlite.data
 
 import android.content.Context
+import android.net.TrafficStats
+import android.os.Process
 import android.util.Log
 import com.trozovka.wxlite.chart.Storm
 import com.trozovka.wxlite.chart.StormFix
@@ -35,6 +37,9 @@ class ForecastRepository(
     fun clearCache() {
         baseDir.deleteRecursively()
     }
+
+    /** Deletes weather files saved more than [days] days ago (null = keep them). Returns how many went. */
+    fun deleteOlderThan(days: Int?): Int = WeatherPrune.deleteOld(baseDir, System.currentTimeMillis(), days)
 
     // ---------- offline reads ----------
 
@@ -144,13 +149,18 @@ class ForecastRepository(
         executor.execute {
             var done = 0
             var total = 0
+            // What this download costs is counted by Android itself: every byte the app sent and received.
+            val bytesBefore = appBytes()
             val result = try {
-                downloadBlocking(tileIds, area, job, extraTiles) { d, t -> done = d; total = t; onProgress(d, t) }
+                downloadBlocking(tileIds, area, job, extraTiles, bytesBefore) { d, t -> done = d; total = t; onProgress(d, t) }
             } catch (e: Exception) {
                 Log.w(TAG, "Download failed", e)
                 DownloadResult.Failed(e.message ?: "Unknown error", done, total)
             }
-            if (result !is DownloadResult.Done) saveNote(DownloadNote(area, tileIds, complete = false, filesDone = done, filesTotal = total))
+            if (result !is DownloadResult.Done) {
+                saveNote(DownloadNote(area, tileIds, complete = false, filesDone = done, filesTotal = total,
+                    bytes = bytesSince(bytesBefore), endedSeconds = System.currentTimeMillis() / 1000L))
+            }
             onDone(result)
         }
         return job
@@ -158,7 +168,7 @@ class ForecastRepository(
 
     private fun downloadBlocking(
         askedTiles: List<String>, area: WeatherArea, job: Job,
-        extraTiles: (List<Storm>) -> List<String>, progress: (Int, Int) -> Unit,
+        extraTiles: (List<Storm>) -> List<String>, bytesBefore: Long, progress: (Int, Int) -> Unit,
     ): DownloadResult {
         // The published address may answer with a redirect. Following it once and then using the
         // final address saves one extra request for every file after this.
@@ -236,8 +246,23 @@ class ForecastRepository(
 
         // Other sea areas stay as they were: a refresh of the route keeps the rest of the world on the chart.
         // Their age is shown in the status line, and where they have nothing for the time shown they are hatched.
-        saveNote(DownloadNote(area, tileIds, complete = true, filesDone = done, filesTotal = total))
+        saveNote(DownloadNote(area, tileIds, complete = true, filesDone = done, filesTotal = total,
+            bytes = bytesSince(bytesBefore), endedSeconds = System.currentTimeMillis() / 1000L))
         return DownloadResult.Done(done, notPublished)
+    }
+
+    /** Bytes this app has sent and received since the phone started, or -1 when Android does not say. */
+    private fun appBytes(): Long {
+        val uid = Process.myUid()
+        val rx = TrafficStats.getUidRxBytes(uid)
+        val tx = TrafficStats.getUidTxBytes(uid)
+        return if (rx == TrafficStats.UNSUPPORTED.toLong() || tx == TrafficStats.UNSUPPORTED.toLong()) -1L else rx + tx
+    }
+
+    private fun bytesSince(before: Long): Long {
+        if (before < 0L) return -1L
+        val now = appBytes()
+        return if (now < before) -1L else now - before
     }
 
     /** Written to a spare name first and then renamed, so a cut-off download never leaves half a file. */

@@ -15,6 +15,8 @@ import com.trozovka.wxlite.chart.PressureUnit
 import com.trozovka.wxlite.chart.WindUnit
 import com.trozovka.wxlite.data.ForecastRepository
 import com.trozovka.wxlite.data.ForecastTier
+import com.trozovka.wxlite.data.KeepWeather
+import com.trozovka.wxlite.data.StatusText
 import com.trozovka.wxlite.data.UpdateLink
 
 /**
@@ -43,7 +45,7 @@ class SettingsActivity : Activity() {
 
     /**
      * The page, top to bottom: How to use, the forecast you have (Get Pro and Restore purchase, or Pro),
-     * Night chart, Wind speed, Pressure, Delete downloaded weather, Check for updates, Suggest an improvement, About.
+     * Night chart, Wind speed, Pressure, Delete downloaded weather (with the last download), Delete old weather by itself, Check for updates, Suggest an improvement, About.
      * Each thing is said once: the version only under Check for updates, the email only under Suggest.
      */
     private fun build() {
@@ -94,7 +96,15 @@ class SettingsActivity : Activity() {
                 pressureLine.text = units().pressure.label
             }
         }
-        Pages.row(this, column, "Delete downloaded weather", "Your route stays") { confirmDelete() }
+        val last = StatusText.lastDownloadText(ForecastRepository(applicationContext, tier).note(), null)
+        Pages.row(this, column, "Delete downloaded weather", "Your route stays." + (last?.let { " $it" } ?: "")) { confirmDelete() }
+        lateinit var keepLine: android.widget.TextView
+        keepLine = Pages.row(this, column, "Delete old weather by itself", keep().label) {
+            pick("Delete old weather by itself", KeepWeather.values().map { it.label }, keep().ordinal) { i ->
+                prefs.edit().putString(KEY_KEEP, KeepWeather.values()[i].key).apply()
+                keepLine.text = keep().label
+            }
+        }
         Pages.row(this, column, "Check for updates", "You have v$version") { checkForUpdates() }
         Pages.row(this, column, "Suggest an improvement", "By email to $EMAIL") { suggest(name, version) }
 
@@ -119,6 +129,8 @@ class SettingsActivity : Activity() {
     }
 
     private fun units(): ChartUnits = unitsOf(prefs)
+
+    private fun keep(): KeepWeather = KeepWeather.ofKey(prefs.getString(KEY_KEEP, null))
 
     /** A short list to choose one from; the choice is kept at once and said in a short message. */
     private fun pick(title: String, rows: List<String>, current: Int, chosen: (Int) -> Unit) {
@@ -150,6 +162,8 @@ class SettingsActivity : Activity() {
             .setMessage("Your route stays. You can download again at any time.")
             .setPositiveButton("Delete") { _, _ ->
                 ForecastRepository(applicationContext, tier).clearCache()
+                // deleted by hand: the world weather may come by itself again, as before
+                prefs.edit().remove(KEY_AUTO_DELETED).apply()
                 deleted = true
                 tellChart()
                 Toast.makeText(this, "Weather deleted", Toast.LENGTH_SHORT).show()
@@ -187,6 +201,10 @@ class SettingsActivity : Activity() {
         const val KEY_NIGHT = "chart_night"
         const val KEY_WIND = "wind_unit"
         const val KEY_PRESSURE = "pressure_unit"
+        /** Days to keep downloaded weather ("7", "14", "30", "never"). */
+        const val KEY_KEEP = "keep_weather_days"
+        /** Set when weather was deleted for being old: the world weather then waits for Download weather. */
+        const val KEY_AUTO_DELETED = "weather_auto_deleted"
 
         /** The units chosen in Settings: knots and hPa until something else is chosen. */
         fun unitsOf(prefs: android.content.SharedPreferences): ChartUnits =

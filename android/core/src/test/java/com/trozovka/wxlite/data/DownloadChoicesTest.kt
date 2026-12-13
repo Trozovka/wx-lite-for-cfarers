@@ -13,8 +13,8 @@ class DownloadChoicesTest {
     fun `only Your route and This screen, with their sizes - no Whole world`() {
         val c = choices()
         assertEquals(listOf(WeatherArea.ROUTE, WeatherArea.SCREEN), c.rows.map { it.area })
-        assertEquals("Your route (about 65 KB)", c.rows[0].label)
-        assertEquals("This screen (about 35 KB)", c.rows[1].label)
+        assertEquals("Your route (about 60 KB)", c.rows[0].label)
+        assertEquals("This screen (about 30 KB)", c.rows[1].label)
         assertTrue(c.rows.none { it.area == WeatherArea.WORLD })
     }
 
@@ -58,8 +58,8 @@ class DownloadChoicesTest {
     @Test
     fun `the world weather line says the size, for Free and for Pro`() {
         assertEquals(30, AllAreas.tiles().size)
-        assertEquals("Getting the world weather, about 960 KB...", AllAreas.progress(ForecastTier.FREE, 0, 0))
-        assertEquals("Getting the world weather, about 960 KB: 3 of 120 files", AllAreas.progress(ForecastTier.FREE, 3, 120))
+        assertEquals("Getting the world weather, about 880 KB...", AllAreas.progress(ForecastTier.FREE, 0, 0))
+        assertEquals("Getting the world weather, about 880 KB: 3 of 120 files", AllAreas.progress(ForecastTier.FREE, 3, 120))
         assertTrue(AllAreas.progress(ForecastTier.PAID, 0, 0).startsWith("Getting the world weather, about 3."))
     }
 
