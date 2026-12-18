@@ -287,22 +287,34 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Route: the waypoints typed in the app (they also choose the weather download), or a route file to show. */
+    /** Route: two plain buttons. Type the waypoints (they also choose the weather download), or open a route file to draw. */
     private fun askRoute() {
-        AlertDialog.Builder(this)
-            .setTitle("Route")
-            .setItems(arrayOf("Waypoints for the weather download", "Show a route file (.gpx, .rtz)")) { _, which ->
-                if (which == 0) {
-                    startActivityForResult(Intent(this, AreaWaypointActivity::class.java), REQUEST_SET_AREA)
-                } else {
-                    val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
-                    try {
-                        startActivityForResult(pick, REQUEST_ROUTE_FILE)
-                    } catch (e: Exception) {
-                        Toast.makeText(this, "No file picker on this phone.", Toast.LENGTH_LONG).show()
-                    }
-                }
+        val pad = (16 * resources.displayMetrics.density).toInt()
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad / 2, pad, 0) }
+        var dialog: AlertDialog? = null
+        fun choice(label: String, about: String, action: () -> Unit) {
+            box.addView(Button(this).apply {
+                text = label
+                isAllCaps = false
+                textSize = 17f
+                setOnClickListener { dialog?.dismiss(); action() }
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            box.addView(TextView(this).apply { text = about; textSize = 14f; setPadding(pad / 4, 0, pad / 4, pad) })
+        }
+        choice("Type waypoints", "The weather is downloaded for the sea along your waypoints.") {
+            startActivityForResult(Intent(this, AreaWaypointActivity::class.java), REQUEST_SET_AREA)
+        }
+        choice("Open a route file", "A .gpx or .rtz file from the ECDIS or a chart program. Its track is drawn on the chart.") {
+            val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+            try {
+                startActivityForResult(pick, REQUEST_ROUTE_FILE)
+            } catch (e: Exception) {
+                Toast.makeText(this, "No file picker on this phone.", Toast.LENGTH_LONG).show()
             }
+        }
+        dialog = AlertDialog.Builder(this)
+            .setTitle("Route")
+            .setView(box)
             .setNegativeButton("Cancel", null)
             .show()
     }
