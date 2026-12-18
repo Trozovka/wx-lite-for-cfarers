@@ -130,6 +130,28 @@ class ChartRendererTest {
     }
 
     @Test
+    fun `while the weather is read or comes in, no place on the chart says press Download`() {
+        // the opening of the app, before the weather on the phone is read
+        assertEquals(listOf("Getting the weather..."), ChartRenderer.messageFor(content(null, any = false, progress = "Getting the weather..."), 10.0, 100.0))
+        // old weather on the chart, fresh weather coming: where an area has nothing, it says how far the download is
+        val f = WeatherField.of(listOf(TestFields.tile(0, 60) { _, _ -> 1010f }))!!
+        val coming = content(ChartModel.build(f), progress = "Downloading weather: 3 of 120 files")
+        assertEquals(listOf("Downloading weather: 3 of 120 files"), ChartRenderer.messageFor(coming, 10.0, 130.0))
+        assertNull(ChartRenderer.messageFor(coming, 10.0, 80.0))
+        // a time with no weather at all while a download runs
+        assertEquals(listOf("Downloading weather"), ChartRenderer.messageFor(content(null, any = true, progress = "Downloading weather"), 10.0, 100.0))
+    }
+
+    @Test
+    fun `the no internet words are two lines, blank lines and spaces dropped`() {
+        val c = content(null, any = false, progress = "Could not get the weather.\nCheck the internet, then press Try again.")
+        assertEquals(listOf("Could not get the weather.", "Check the internet, then press Try again."), ChartRenderer.messageFor(c, 10.0, 100.0))
+        assertEquals(listOf("A", "B"), ChartRenderer.messageFor(content(null, any = false, progress = " A \n\n B\n"), 10.0, 100.0))
+        // nothing but blanks counts as no progress
+        assertEquals(listOf("No weather on the phone.", "Press Download weather."), ChartRenderer.messageFor(content(null, any = false, progress = " \n "), 10.0, 100.0))
+    }
+
+    @Test
     fun `the legend is a small button, a tap opens the box, a tap on the box or the button closes it`() {
         val model = busyModel()
         for ((w, h) in listOf(400f to 520f, 840f to 300f)) {      // upright and sideways chart boxes at 1 pixel per dp

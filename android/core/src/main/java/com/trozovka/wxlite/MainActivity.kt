@@ -24,6 +24,7 @@ import com.trozovka.wxlite.chart.StormTracks
 import com.trozovka.wxlite.chart.WeatherField
 import com.trozovka.wxlite.data.AllAreas
 import com.trozovka.wxlite.data.AreaStore
+import com.trozovka.wxlite.data.AutoWeather
 import com.trozovka.wxlite.data.DownloadChoices
 import com.trozovka.wxlite.data.DownloadPlan
 import com.trozovka.wxlite.data.ForecastRepository
@@ -100,7 +101,9 @@ class MainActivity : Activity() {
         showRoute(recenter = true)
         loadRouteFile()
         updateCrosshairLabel()
-        showNoWeatherYet()
+        // A fresh opening of the app (not a screen made anew by Android) may fetch by itself once more.
+        if (savedInstanceState == null) Kept.autoTried = false
+        showReadingWeather()
         // A download keeps running when the phone is turned (the screen is built anew): take it over.
         Running.screen = this
         if (Running.job != null) {
@@ -109,9 +112,9 @@ class MainActivity : Activity() {
             mapView.progressText = Running.progress
         }
         // After a turn of the phone the weather already opened is used again, at the time that was shown.
-        // With no weather at all on the phone the first step is one question: all sea areas, with the size.
+        // No weather on the phone, or all of it past its last forecast time: it is fetched by itself (AutoWeather).
         // Weather saved longer ago than Settings keeps it is deleted first (never while a download runs).
-        reloadWeather(keepTime = Kept.timeSeconds, fresh = false, autoIfEmpty = true, pruneOld = Running.job == null)
+        reloadWeather(keepTime = Kept.timeSeconds, fresh = false, autoFetch = true, pruneOld = Running.job == null)
         // Google Play is asked in the background; a change (bought elsewhere, refunded) comes to proListener.
         ProShop.current?.let { it.addListener(proListener); it.check() }
     }
@@ -382,18 +385,20 @@ class MainActivity : Activity() {
 
     // ---------- the weather on the phone ----------
 
-    private fun showNoWeatherYet() {
-        hourLabel.text = "No weather on the phone"
+    /** Until the weather on the phone is read (a moment): the chart says it is getting the weather, never "press Download". */
+    private fun showReadingWeather() {
+        hourLabel.text = ""
         prevHourBtn.isEnabled = false
         nextHourBtn.isEnabled = false
-        statusView.text = "No weather on the phone."
+        statusView.text = ""
+        if (Running.job == null) mapView.progressText = GETTING
     }
 
     /**
      * Shows what is on the phone. [fresh] = read the storage again (after a download or a delete);
      * otherwise weather opened before in this run of the app is used as it is.
      */
-    private fun reloadWeather(keepTime: Long?, fresh: Boolean = true, autoIfEmpty: Boolean = false, pruneOld: Boolean = false) {
+    private fun reloadWeather(keepTime: Long?, fresh: Boolean = true, autoFetch: Boolean = false, pruneOld: Boolean = false) {
         val mine = ++reloadsAsked
         val kept = if (fresh || Kept.tier != tier) null else Kept.book
         val repo = repository
@@ -418,18 +423,28 @@ class MainActivity : Activity() {
                     mapView.legendOpen = true
                     prefs.edit().putBoolean("legend_shown", true).apply()
                 }
-                updateStatus()
-                updateTimeControls()
                 if (pruned > 0) {
-                    // weather that was only old is gone now: that must not start the world weather by itself
-                    prefs.edit().putBoolean(SettingsActivity.KEY_AUTO_DELETED, true).apply()
                     Toast.makeText(this, "Weather saved more than ${keep.days} days ago was deleted.", Toast.LENGTH_LONG).show()
                 }
-                // No weather on the phone at all (first start, or after Delete): the world weather is fetched
-                // by itself, no question. Never when weather is only old, or was deleted for being old:
-                // ship internet is paid by the byte.
-                if (autoIfEmpty && index.isEmpty && Running.job == null && !Kept.autoCancelled &&
-                    !prefs.getBoolean(SettingsActivity.KEY_AUTO_DELETED, false)) startAllAreas()
+                // Only when the app opens, once: no weather on the phone (first start, or all deleted) brings the
+                // world weather; weather all past its last forecast time is as good as none and is fetched again
+                // for the same sea areas. Weather still in date is never refreshed by itself: ship internet is
+                // paid by the byte.
+                if (autoFetch) {
+                    val plan = AutoWeather.plan(index, System.currentTimeMillis() / 1000L, Running.job != null, Kept.autoTried, Kept.autoCancelled)
+                    if (plan != AutoWeather.Plan.Nothing) Kept.autoTried = true
+                    when (plan) {
+                        AutoWeather.Plan.World -> startAllAreas()
+                        is AutoWeather.Plan.Again -> startDownload(WeatherArea.SCREEN, plan.tileIds)
+                        AutoWeather.Plan.Nothing -> Unit
+                    }
+                }
+                // "Getting the weather" from the opening goes once the weather is read, unless a download now runs.
+                if (Running.job == null && mapView.progressText == GETTING) {
+                    mapView.progressText = if (Kept.noInternet && index.isEmpty) NO_INTERNET else null
+                }
+                updateStatus()
+                updateTimeControls()
             }
             // The tracks of the lows take every forecast time, so they come a moment after the chart.
             val storms = repository.cachedStormsList()
@@ -471,7 +486,8 @@ class MainActivity : Activity() {
         // Free keeps LATER on at its last time: a press there tells what Pro gives
         nextHourBtn.isEnabled = times.isNotEmpty() && (timeIndex < times.size - 1 || tier == ForecastTier.FREE)
         hourLabel.text = if (times.isEmpty()) {
-            "No weather on the phone"
+            // while the first weather comes the chart says how far it is; nothing here says otherwise
+            if (Running.job != null) "" else "No weather on the phone"
         } else {
             val time = times[timeIndex]
             val hour = index?.forecastHourAt(time)
@@ -677,13 +693,16 @@ class MainActivity : Activity() {
         var autoCancelled = false
         /** The world weather failed for want of internet and the phone has none. */
         var noInternet = false
+        /** The chart already fetched by itself since the app was opened: once only, never a loop. */
+        var autoTried = false
     }
 
     companion object {
         /** Intent extra: "PAID" or "FREE" (default when absent). */
         const val EXTRA_TIER = "com.trozovka.wxlite.EXTRA_TIER"
         private const val DOWNLOAD_LABEL = "Download weather"
-        private const val NO_INTERNET = "No internet. Weather comes when the phone is online."
+        private const val NO_INTERNET = "Could not get the weather.\nCheck the internet, then press Try again."
+        private const val GETTING = "Getting the weather..."
         private val TEAL_BAR = Color.rgb(0, 105, 92)
         private val PANEL = Color.rgb(38, 50, 56)
         private val ON_DARK = Color.rgb(236, 239, 241)

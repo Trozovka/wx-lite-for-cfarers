@@ -70,7 +70,7 @@ class MapCanvasView @JvmOverloads constructor(
     var legendOpen: Boolean = false
         set(value) { field = value; invalidate() }
 
-    /** Shown on the chart while a download runs and there is no weather yet. */
+    /** Shown on the chart, where there is no weather, while a download runs or the weather is read; may have two lines. */
     var progressText: String? = null
         set(value) { field = value; invalidate() }
 

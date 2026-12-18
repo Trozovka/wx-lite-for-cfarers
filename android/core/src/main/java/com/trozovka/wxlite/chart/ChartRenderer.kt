@@ -943,17 +943,18 @@ object ChartRenderer {
 
     /** The words shown under the crosshair when there is nothing to read there, or null. */
     fun messageFor(c: ChartContent, centreLat: Double, centreLon: Double): List<String>? {
+        // a download is running (or the weather is being read, or it could not come): say that, not "press Download"
+        val progress = c.progress?.split('\n')?.map { it.trim() }?.filter { it.isNotEmpty() }?.takeIf { it.isNotEmpty() }
         val model = c.model ?: return when {
+            progress != null -> progress
             c.anyWeather -> listOf("No weather for this time.")
-            // a download is running: say how far it is, not "press Download"
-            c.progress != null -> listOf(c.progress)
             else -> listOf("No weather on the phone.", "Press Download weather.")
         }
         if (centreLat > WeatherField.LAT_MAX) return listOf("No weather north of ${WeatherField.LAT_MAX} N.")
         if (centreLat < WeatherField.LAT_MIN) return listOf("No weather south of 60 S.")
         val f = model.field
         val has = f.has(f.rowOf(centreLat).roundToInt().coerceIn(0, f.nLat - 1), f.colOf(MapTransform.normLon(centreLon)).roundToInt())
-        return if (has) null else listOf("No weather here.", "Press Download weather.")
+        return if (has) null else progress ?: listOf("No weather here.", "Press Download weather.")
     }
 
     private fun drawMessage(s: ChartSurface, v: ChartView, c: ChartContent) {

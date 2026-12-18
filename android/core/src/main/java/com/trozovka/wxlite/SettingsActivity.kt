@@ -392,7 +392,7 @@ class SettingsActivity : Activity() {
         const val KEY_PRESSURE = "pressure_unit"
         /** Days to keep downloaded weather ("7", "14", "30", "never"). */
         const val KEY_KEEP = "keep_weather_days"
-        /** Set when weather was deleted for being old: the world weather then waits for Download weather. */
+        /** No longer set (from 1.2.10 the chart fetches by itself when all weather is old): only cleared, for phones that still have it. */
         const val KEY_AUTO_DELETED = "weather_auto_deleted"
 
         /** Where the route opened from a file is kept: the app's own storage, never backed up to the internet. */

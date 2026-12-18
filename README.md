@@ -55,8 +55,11 @@ internet when you press **Download weather**. The size is shown before the downl
 - Backup everything saves the settings, the typed waypoints and the route file in one small text file
   you put where you like. Restore shows what a backup holds and asks first; Undo puts things back.
   The weather and the Pro purchase are not in it (Google Play keeps the purchase).
-- With no weather on the phone (first start, or after Delete) the weather for all sea areas loads by itself,
-  with the size shown on the chart and a Cancel button. It never downloads by itself when weather is only old.
+- With no weather on the phone (first start, or after Delete) the weather for all sea areas loads by itself
+  when the app opens, with the size shown on the chart and a Cancel button. When all the weather on the phone
+  is past its last forecast time it is as good as none: the same sea areas load again by itself when the app
+  opens. Once per opening, never in a loop. Weather still in date is never refreshed by itself.
+  With no internet the chart says so, and Try again fetches when you are online.
 - Download weather refreshes **Your route** or **This screen**, size shown first. Areas not refreshed keep
   their older forecast and the status line says so. A route download also takes the
   sea area of a tropical cyclone within about 900 nm of the route. A download that is cut off
