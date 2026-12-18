@@ -25,8 +25,8 @@ android {
         applicationId = "com.trozovka.wx.play"
         minSdk = 24
         targetSdk = 36
-        versionCode = 10
-        versionName = "1.0.9"
+        versionCode = 12
+        versionName = "1.0.11"
     }
 
     signingConfigs {

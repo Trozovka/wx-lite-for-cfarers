@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launcher icon for Android 7 (no adaptive icons): the whole 2026-12 icon, teal tile and white drawing. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="48dp" android:height="48dp" android:viewportWidth="1024" android:viewportHeight="1024">
+    <path android:pathData="M224 0H800A224 224 0 0 1 1024 224V800A224 224 0 0 1 800 1024H224A224 224 0 0 1 0 800V224A224 224 0 0 1 224 0Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="0" android:startY="0" android:endX="0" android:endY="1024"
+                    android:startColor="#FF0A8274" android:endColor="#FF00594F" />
+            </aapt:attr>
+    </path>
+    <group android:translateX="0" android:translateY="-18" android:scaleX="1" android:scaleY="1">
+        <group android:translateX="58" android:translateY="44" android:scaleX="3.55" android:scaleY="3.55">
+        <path android:fillColor="#FFFFFFFF" android:pathData="M78 152a28 28 0 0 1 2-56a38 38 0 0 1 72-10a34 34 0 0 1 30 66z" />
+        </group>
+        <path android:strokeColor="#FFFFFFFF" android:strokeWidth="48" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M215 694q74-64 148 0t148 0t148 0t148 0" />
+        <path android:strokeColor="#FFA7DCD4" android:strokeWidth="48" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M215 806q74-64 148 0t148 0t148 0t148 0" />
+    </group>
+</vector>

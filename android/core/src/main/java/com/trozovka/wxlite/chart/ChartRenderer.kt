@@ -1,6 +1,8 @@
 package com.trozovka.wxlite.chart
 
 import com.trozovka.wxlite.data.AreaPoint
+import com.trozovka.wxlite.data.RouteFile
+import com.trozovka.wxlite.data.RoutePoint
 import com.trozovka.wxlite.data.Tiles
 import com.trozovka.wxlite.map.CoastlinePolygon
 import com.trozovka.wxlite.map.MapTransform
@@ -64,6 +66,10 @@ class ChartContent(
     val legendOpen: Boolean = false,
     /** While a download runs: its progress in words ("Downloading weather: 3 of 10 files"). */
     val progress: String? = null,
+    /** Wind speed and pressure units for the words on the chart. The weather itself stays in knots and hPa. */
+    val units: ChartUnits = ChartUnits.DEFAULT,
+    /** A route opened from a .gpx or .rtz file, drawn as it is (nothing worked out from it). */
+    val fileRoute: RouteFile? = null,
 )
 
 /**
@@ -130,6 +136,7 @@ object ChartRenderer {
             drawGaleLines(s, v, model, pal)
             drawWind(s, v, model, pal)
         }
+        c.fileRoute?.let { drawFileRoute(s, v, it, pal) }
         drawRouteLine(s, v, c, copies)
 
         // Boxes that are always there are taken first.
@@ -143,7 +150,7 @@ object ChartRenderer {
         val headerH = header.size * (headerSize + 4f * d) + headerPad
         if (header.isNotEmpty()) placer.reserve(headerLeft, headerTop, headerLeft + headerW, headerTop + headerH)
         val legendButton = if (model != null) legendButtonBox(s, v) else null
-        val legendBox = if (c.legendOpen && model != null) legendBox(s, v) else null
+        val legendBox = if (c.legendOpen && model != null) legendBox(s, v, c.units) else null
         legendButton?.let { placer.reserve(it[0], it[1], it[2], it[3]) }
         legendBox?.let { placer.reserve(it[0], it[1], it[2], it[3]) }
         // the crosshair
@@ -152,7 +159,7 @@ object ChartRenderer {
         if (time != null) {
             drawStorms(s, v, c, time, copies, placer, labels)
             drawSystems(s, v, c, model, time, copies, placer, labels)
-            drawGaleLabels(s, v, model, pal, copies, placer, labels)
+            drawGaleLabels(s, v, model, pal, c.units, copies, placer, labels)
         } else {
             // No weather to give a time: the cyclones are still shown at their reported places.
             drawStorms(s, v, c, Long.MIN_VALUE, copies, placer, labels)
@@ -161,7 +168,7 @@ object ChartRenderer {
         if (model != null) {
             val size = 10f * d
             for (spot in isobarLabelSpots) {
-                val text = spot[2].roundToInt().toString()
+                val text = c.units.pressure.number(spot[2].toDouble())
                 val w = s.textWidth(text, size) + 6f * d
                 val h = size + 4f * d
                 // a wide margin round each number keeps them few and apart
@@ -181,7 +188,7 @@ object ChartRenderer {
                 s.text(line, headerLeft + headerPad, headerTop + headerPad * 0.6f + (headerSize + 4f * d) * (i + 1) - 4f * d, headerSize, pal.ink, ALIGN_LEFT, true)
             }
         }
-        legendBox?.let { drawLegend(s, v, pal, it) }
+        legendBox?.let { drawLegend(s, v, pal, it, c.units) }
         legendButton?.let {
             s.rect(it[0], it[1], it[2], it[3], pal.box, fill = true)
             s.rect(it[0], it[1], it[2], it[3], pal.route, fill = false, width = 1.2f * d)
@@ -502,13 +509,13 @@ object ChartRenderer {
         }
     }
 
-    private fun drawGaleLabels(s: ChartSurface, v: ChartView, model: ChartModel, pal: ChartPalette, copies: IntRange,
+    private fun drawGaleLabels(s: ChartSurface, v: ChartView, model: ChartModel, pal: ChartPalette, units: ChartUnits, copies: IntRange,
                                placer: LabelPlacer, labels: MutableList<() -> Unit>) {
         val d = v.density
         val size = 10.5f * d
         for (max in model.windMaxima.sortedByDescending { it.knots }) {
             val word = windWarning(max.knots) ?: continue
-            val text = "$word ${max.knots.roundToInt()} kt"
+            val text = "$word ${units.wind.format(max.knots)}"
             val w = s.textWidth(text, size) + 6f * d
             val h = size + 5f * d
             for (k in copies) {
@@ -541,6 +548,45 @@ object ChartRenderer {
             }
             // a light edge under the line keeps it readable over isobars
             if (pass == 0) s.pathStroke(c.palette.sea, 5f * d) else s.pathStroke(c.palette.route, 2.4f * d)
+        }
+    }
+
+    /**
+     * The route from a file: its lines, a dot at each waypoint, a ring at each waypoint that is not on a line.
+     * Under the waypoints typed in the app, which stay on top. Legs take the short way round, across 180 unbroken.
+     */
+    private fun drawFileRoute(s: ChartSurface, v: ChartView, route: RouteFile, pal: ChartPalette) {
+        val d = v.density
+        val dots = ArrayList<FloatArray>()
+        for (line in route.lines) {
+            if (line.isEmpty()) continue
+            val lons = DoubleArray(line.size)
+            lons[0] = line[0].lon
+            for (i in 1 until line.size) lons[i] = lons[i - 1] + MapTransform.normLon(line[i].lon - line[i - 1].lon)
+            val copies = copiesFor(v, lons.min(), lons.max())
+            for (pass in 0..1) {
+                s.pathStart()
+                for (k in copies) {
+                    for (i in line.indices) {
+                        val x = v.x(lons[i] + k * 360.0); val y = v.y(line[i].lat)
+                        if (i == 0) s.pathMove(x, y) else s.pathLine(x, y)
+                        if (pass == 0 && visible(v, x, y)) dots.add(floatArrayOf(x, y))
+                    }
+                }
+                if (pass == 0) s.pathStroke(pal.sea, 5f * d) else s.pathStroke(pal.fileRoute, 2.2f * d)
+            }
+        }
+        for (dot in dots) {
+            s.circle(dot[0], dot[1], 3.4f * d, pal.sea, fill = true)
+            s.circle(dot[0], dot[1], 2.4f * d, pal.fileRoute, fill = true)
+        }
+        for (p: RoutePoint in route.marks) {
+            for (k in copiesFor(v, p.lon, p.lon)) {
+                val x = v.x(p.lon + k * 360.0); val y = v.y(p.lat)
+                if (!visible(v, x, y)) continue
+                s.circle(x, y, 4.2f * d, pal.sea, fill = true)
+                s.circle(x, y, 3.4f * d, pal.fileRoute, fill = false, width = 1.6f * d)
+            }
         }
     }
 
@@ -591,7 +637,7 @@ object ChartRenderer {
             val letterSize = (if (sys.beyondEdge || farOut) 19f else 26f) * d
             val valueSize = 11.5f * d
             val smallSize = 9.5f * d
-            val value = sys.hpa.roundToInt().toString()
+            val value = c.units.pressure.number(sys.hpa)
             val third = when {
                 sys.beyondEdge -> if (sys.lat > 0) "centre N of 60 N" else "centre S of 60 S"
                 farOut -> null      // zoomed far out there is no room for course and speed
@@ -792,12 +838,13 @@ object ChartRenderer {
 
     // ---------- header, legend, crosshair, messages ----------
 
-    private fun legendRows(): List<String> = listOf(
-        "Low: under 1000, 992, 984, 976 hPa",
-        "Wind: 28, 34, 48, 64 kt and more",
+    /** The legend lines, in the units chosen. The barb line stays in knots: a feather is 10 kt by definition. */
+    fun legendRows(units: ChartUnits = ChartUnits.DEFAULT): List<String> = listOf(
+        "Low: under " + LowTint.LEVELS.joinToString(", ") { units.pressure.number(it) } + " " + units.pressure.short,
+        "Wind: " + units.wind.list(ChartModel.WIND_TINT_KNOTS.toList()) + " and more",
         "Low goes this way",
         "Tropical cyclone and track",
-        "Gale line, 34 kt",
+        "Gale line, " + units.wind.format(ChartModel.GALE_KNOTS),
         "Wind from. Long feather 10 kt",
     )
 
@@ -812,18 +859,18 @@ object ChartRenderer {
     }
 
     /** Width of one column of the legend, and how many columns: two when the chart is wide and low (phone sideways). */
-    private fun legendColumns(s: ChartSurface, v: ChartView): Pair<Float, Int> {
+    private fun legendColumns(s: ChartSurface, v: ChartView, units: ChartUnits): Pair<Float, Int> {
         val d = v.density
-        val colW = LEGEND_SAMPLE * d + 18f * d + legendRows().maxOf { s.textWidth(it, LEGEND_TEXT_SIZE * d, false) } + 10f * d
+        val colW = LEGEND_SAMPLE * d + 18f * d + legendRows(units).maxOf { s.textWidth(it, LEGEND_TEXT_SIZE * d, false) } + 10f * d
         val two = v.width > v.height * 1.5f && colW * 2 + 12f * d <= v.width
         return Pair(colW, if (two) 2 else 1)
     }
 
     /** The legend box when open: just above the button. Sideways it is two columns, so it stays low. */
-    fun legendBox(s: ChartSurface, v: ChartView): FloatArray {
+    fun legendBox(s: ChartSurface, v: ChartView, units: ChartUnits = ChartUnits.DEFAULT): FloatArray {
         val d = v.density
-        val (colW, cols) = legendColumns(s, v)
-        val rowsPerCol = (legendRows().size + cols - 1) / cols
+        val (colW, cols) = legendColumns(s, v, units)
+        val rowsPerCol = (legendRows(units).size + cols - 1) / cols
         val w = colW * cols
         val h = LEGEND_ROW * d * rowsPerCol + 8f * d
         val left = 6f * d
@@ -835,21 +882,21 @@ object ChartRenderer {
      * True when a tap at ([x], [y]) is for the legend: on the button (opens or closes it) or, when the
      * legend is open, on its box (closes it). Anything else is a tap on the chart.
      */
-    fun isLegendTap(s: ChartSurface, v: ChartView, open: Boolean, x: Float, y: Float): Boolean {
+    fun isLegendTap(s: ChartSurface, v: ChartView, open: Boolean, x: Float, y: Float, units: ChartUnits = ChartUnits.DEFAULT): Boolean {
         fun inside(b: FloatArray) = x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3]
-        return inside(legendButtonBox(s, v)) || (open && inside(legendBox(s, v)))
+        return inside(legendButtonBox(s, v)) || (open && inside(legendBox(s, v, units)))
     }
 
-    private fun drawLegend(s: ChartSurface, v: ChartView, pal: ChartPalette, box: FloatArray) {
+    private fun drawLegend(s: ChartSurface, v: ChartView, pal: ChartPalette, box: FloatArray, units: ChartUnits) {
         val d = v.density
         val size = LEGEND_TEXT_SIZE * d
         val rowH = LEGEND_ROW * d
         s.rect(box[0], box[1], box[2], box[3], pal.box, fill = true)
         s.rect(box[0], box[1], box[2], box[3], pal.coast, fill = false, width = 1f * d)
-        val (colW, cols) = legendColumns(s, v)
-        val rowsPerCol = (legendRows().size + cols - 1) / cols
+        val (colW, cols) = legendColumns(s, v, units)
+        val rowsPerCol = (legendRows(units).size + cols - 1) / cols
         val sw = LEGEND_SAMPLE * d        // width of the sample
-        legendRows().forEachIndexed { i, text ->
+        legendRows(units).forEachIndexed { i, text ->
             val sx = box[0] + colW * (i / rowsPerCol) + 8f * d      // where the sample starts
             val tx = sx + sw + 10f * d
             val cy = box[1] + 4f * d + rowH * (i % rowsPerCol) + rowH / 2f
@@ -896,17 +943,18 @@ object ChartRenderer {
 
     /** The words shown under the crosshair when there is nothing to read there, or null. */
     fun messageFor(c: ChartContent, centreLat: Double, centreLon: Double): List<String>? {
+        // a download is running (or the weather is being read, or it could not come): say that, not "press Download"
+        val progress = c.progress?.split('\n')?.map { it.trim() }?.filter { it.isNotEmpty() }?.takeIf { it.isNotEmpty() }
         val model = c.model ?: return when {
+            progress != null -> progress
             c.anyWeather -> listOf("No weather for this time.")
-            // a download is running: say how far it is, not "press Download"
-            c.progress != null -> listOf(c.progress)
             else -> listOf("No weather on the phone.", "Press Download weather.")
         }
         if (centreLat > WeatherField.LAT_MAX) return listOf("No weather north of ${WeatherField.LAT_MAX} N.")
         if (centreLat < WeatherField.LAT_MIN) return listOf("No weather south of 60 S.")
         val f = model.field
         val has = f.has(f.rowOf(centreLat).roundToInt().coerceIn(0, f.nLat - 1), f.colOf(MapTransform.normLon(centreLon)).roundToInt())
-        return if (has) null else listOf("No weather here.", "Press Download weather.")
+        return if (has) null else progress ?: listOf("No weather here.", "Press Download weather.")
     }
 
     private fun drawMessage(s: ChartSurface, v: ChartView, c: ChartContent) {

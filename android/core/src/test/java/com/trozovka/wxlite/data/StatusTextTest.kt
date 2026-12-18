@@ -100,5 +100,30 @@ class StatusTextTest {
         // a damaged note does no harm
         val odd = DownloadNote.parse("area=moon\ncomplete=maybe\nrubbish")!!
         assertNull(odd.area); assertFalse(odd.complete); assertTrue(odd.tileIds.isEmpty())
+        assertEquals(-1L, odd.bytes); assertEquals(0L, odd.endedSeconds)
+    }
+
+    @Test
+    fun `the size and time of the last download are kept and read back`() {
+        val note = DownloadNote(WeatherArea.ROUTE, listOf("lat0_lon60"), complete = true, filesDone = 5, filesTotal = 5,
+            bytes = 63_400L, endedSeconds = 1_765_008_000L)
+        assertEquals(note, DownloadNote.parse(note.toText()))
+        // a note written by an older version has no size and no time
+        val old = DownloadNote.parse("area=route\ntiles=lat0_lon60\ncomplete=true\ndone=5\ntotal=5")!!
+        assertEquals(-1L, old.bytes); assertEquals(0L, old.endedSeconds)
+    }
+
+    @Test
+    fun `last download line says the size, the time and the age of the weather`() {
+        val ended = run + 5 * 3600L + 40 * 60L
+        val note = DownloadNote(WeatherArea.ROUTE, listOf("a"), complete = true, bytes = 63_400L, endedSeconds = ended)
+        assertEquals("Last download 63 KB, 6 Dec 11:40 UTC. Weather made 06 UTC 6 Dec.", StatusText.lastDownloadText(note, run))
+        // Android could not count the bytes: the time alone
+        assertEquals("Last download 6 Dec 11:40 UTC. Weather made 06 UTC 6 Dec.",
+            StatusText.lastDownloadText(DownloadNote(WeatherArea.ROUTE, listOf("a"), complete = true, endedSeconds = ended), run))
+        assertEquals("Weather made 06 UTC 6 Dec.", StatusText.lastDownloadText(null, run))
+        assertNull(StatusText.lastDownloadText(null, null))
+        assertEquals("2.4 MB", StatusText.bytesText(2_410_000L))
+        assertEquals("1 KB", StatusText.bytesText(90L))
     }
 }

@@ -12,6 +12,10 @@ data class DownloadNote(
     val complete: Boolean,
     val filesDone: Int = 0,
     val filesTotal: Int = 0,
+    /** Bytes the phone sent and received for this download, as Android counted them; -1 = not known. */
+    val bytes: Long = -1L,
+    /** When the download ended (unix seconds); 0 = not known (notes from before version 1.2.9). */
+    val endedSeconds: Long = 0L,
 ) {
     fun toText(): String = listOf(
         "area=${area?.key ?: ""}",
@@ -19,6 +23,8 @@ data class DownloadNote(
         "complete=$complete",
         "done=$filesDone",
         "total=$filesTotal",
+        "bytes=$bytes",
+        "ended=$endedSeconds",
     ).joinToString("\n")
 
     companion object {
@@ -34,6 +40,8 @@ data class DownloadNote(
                 complete = map["complete"] == "true",
                 filesDone = map["done"]?.toIntOrNull() ?: 0,
                 filesTotal = map["total"]?.toIntOrNull() ?: 0,
+                bytes = map["bytes"]?.toLongOrNull() ?: -1L,
+                endedSeconds = map["ended"]?.toLongOrNull() ?: 0L,
             )
         }
     }
@@ -48,6 +56,27 @@ object StatusText {
     /** "Sun 7 Dec, 12:00 UTC", for the time shown under the chart. */
     fun validText(timeSeconds: Long): String =
         SimpleDateFormat("EEE d MMM, HH:mm 'UTC'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date(timeSeconds * 1000L))
+
+    /** A measured size: "63 KB", "2.4 MB". */
+    fun bytesText(bytes: Long): String = when {
+        bytes >= 1_000_000L -> String.format(Locale.US, "%.1f MB", bytes / 1_000_000.0)
+        else -> "${maxOf(1L, (bytes + 500L) / 1000L)} KB"
+    }
+
+    /**
+     * The last download and the age of the weather, said where the user decides on the next one:
+     * "Last download 63 KB, 13 Dec 07:40 UTC. Weather made 06 UTC 13 Dec." Null when nothing is known.
+     */
+    fun lastDownloadText(note: DownloadNote?, runSeconds: Long?): String? {
+        val parts = ArrayList<String>()
+        if (note != null && note.endedSeconds > 0L) {
+            val at = SimpleDateFormat("d MMM HH:mm 'UTC'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
+                .format(Date(note.endedSeconds * 1000L))
+            parts.add(if (note.bytes >= 0L) "Last download ${bytesText(note.bytes)}, $at." else "Last download $at.")
+        }
+        if (runSeconds != null) parts.add("Weather made ${madeText(runSeconds)}.")
+        return if (parts.isEmpty()) null else parts.joinToString(" ")
+    }
 
     fun describe(index: WeatherIndex, note: DownloadNote?, nowSeconds: Long, routeTiles: List<String> = emptyList()): String {
         val run = index.runSeconds

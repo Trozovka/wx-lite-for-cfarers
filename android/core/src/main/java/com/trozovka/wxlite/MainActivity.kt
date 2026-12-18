@@ -24,10 +24,14 @@ import com.trozovka.wxlite.chart.StormTracks
 import com.trozovka.wxlite.chart.WeatherField
 import com.trozovka.wxlite.data.AllAreas
 import com.trozovka.wxlite.data.AreaStore
+import com.trozovka.wxlite.data.AutoWeather
 import com.trozovka.wxlite.data.DownloadChoices
 import com.trozovka.wxlite.data.DownloadPlan
 import com.trozovka.wxlite.data.ForecastRepository
 import com.trozovka.wxlite.data.ForecastTier
+import com.trozovka.wxlite.data.KeepWeather
+import com.trozovka.wxlite.data.RouteFile
+import com.trozovka.wxlite.data.RouteFileReader
 import com.trozovka.wxlite.data.StatusText
 import com.trozovka.wxlite.data.Tiles
 import com.trozovka.wxlite.data.WeatherArea
@@ -91,11 +95,15 @@ class MainActivity : Activity() {
         mapView.land = land
         masks = LandMasks(land)
         mapView.nightMode = prefs.getBoolean("chart_night", false)
+        mapView.units = SettingsActivity.unitsOf(prefs)
 
         buildScreen()
         showRoute(recenter = true)
+        loadRouteFile()
         updateCrosshairLabel()
-        showNoWeatherYet()
+        // A fresh opening of the app (not a screen made anew by Android) may fetch by itself once more.
+        if (savedInstanceState == null) Kept.autoTried = false
+        showReadingWeather()
         // A download keeps running when the phone is turned (the screen is built anew): take it over.
         Running.screen = this
         if (Running.job != null) {
@@ -104,8 +112,9 @@ class MainActivity : Activity() {
             mapView.progressText = Running.progress
         }
         // After a turn of the phone the weather already opened is used again, at the time that was shown.
-        // With no weather at all on the phone the first step is one question: all sea areas, with the size.
-        reloadWeather(keepTime = Kept.timeSeconds, fresh = false, autoIfEmpty = true)
+        // No weather on the phone, or all of it past its last forecast time: it is fetched by itself (AutoWeather).
+        // Weather saved longer ago than Settings keeps it is deleted first (never while a download runs).
+        reloadWeather(keepTime = Kept.timeSeconds, fresh = false, autoFetch = true, pruneOld = Running.job == null)
         // Google Play is asked in the background; a change (bought elsewhere, refunded) comes to proListener.
         ProShop.current?.let { it.addListener(proListener); it.check() }
     }
@@ -173,7 +182,7 @@ class MainActivity : Activity() {
 
         val routeBtn = Button(this).apply {
             text = "Route"
-            setOnClickListener { startActivityForResult(Intent(this@MainActivity, AreaWaypointActivity::class.java), REQUEST_SET_AREA) }
+            setOnClickListener { askRoute() }
         }
         downloadBtn = Button(this).apply {
             text = downloadLabel()
@@ -256,14 +265,108 @@ class MainActivity : Activity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == REQUEST_SET_AREA) {
+        if (requestCode == REQUEST_ROUTE_FILE) {
+            val uri = data?.data
+            if (resultCode == RESULT_OK && uri != null) readRouteFile(uri)
+            else Toast.makeText(this, "No route file opened", Toast.LENGTH_SHORT).show()
+        } else if (requestCode == REQUEST_SET_AREA) {
             showRoute(recenter = resultCode == RESULT_OK)
             updateStatus()   // the route may now reach beyond the weather on the phone
         } else if (requestCode == REQUEST_SETTINGS) {
             mapView.nightMode = prefs.getBoolean(SettingsActivity.KEY_NIGHT, false)
+            mapView.units = SettingsActivity.unitsOf(prefs)
+            loadRouteFile()      // it may have been removed, or come back with Restore
+            if (data?.getBooleanExtra(SettingsActivity.RESULT_RESTORED, false) == true) {
+                showRoute(recenter = false)
+                updateStatus()
+            }
             if (data?.getBooleanExtra(SettingsActivity.RESULT_DELETED, false) == true) {
                 Kept.lastResult = null
                 reloadWeather(keepTime = null)
+            }
+        }
+    }
+
+    /** Route: two plain buttons. Type the waypoints (they also choose the weather download), or open a route file to draw. */
+    private fun askRoute() {
+        val pad = (16 * resources.displayMetrics.density).toInt()
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad / 2, pad, 0) }
+        var dialog: AlertDialog? = null
+        fun choice(label: String, about: String, action: () -> Unit) {
+            box.addView(Button(this).apply {
+                text = label
+                isAllCaps = false
+                textSize = 17f
+                setOnClickListener { dialog?.dismiss(); action() }
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            box.addView(TextView(this).apply { text = about; textSize = 14f; setPadding(pad / 4, 0, pad / 4, pad) })
+        }
+        choice("Type waypoints", "The weather is downloaded for the sea along your waypoints.") {
+            startActivityForResult(Intent(this, AreaWaypointActivity::class.java), REQUEST_SET_AREA)
+        }
+        choice("Open a route file", "A .gpx or .rtz file from the ECDIS or a chart program. Its track is drawn on the chart.") {
+            val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+            try {
+                startActivityForResult(pick, REQUEST_ROUTE_FILE)
+            } catch (e: Exception) {
+                Toast.makeText(this, "No file picker on this phone.", Toast.LENGTH_LONG).show()
+            }
+        }
+        dialog = AlertDialog.Builder(this)
+            .setTitle("Route")
+            .setView(box)
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    /** The route file kept on the phone, read off the screen's thread. */
+    private fun loadRouteFile() {
+        val file = SettingsActivity.routeFileOf(this)
+        worker.execute {
+            val route = RouteFile.load(file)
+            runOnUiThread { if (!isDestroyed) mapView.fileRoute = route }
+        }
+    }
+
+    /** Reads the picked file off the screen's thread, keeps it on the phone and shows it. Nothing goes on the internet. */
+    private fun readRouteFile(uri: android.net.Uri) {
+        Toast.makeText(this, "Reading the route file", Toast.LENGTH_SHORT).show()
+        val target = SettingsActivity.routeFileOf(this)
+        worker.execute {
+            var shown: RouteFileReader.Result.Ok? = null
+            var problem: String? = null
+            try {
+                val name = runCatching {
+                    contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                        if (c.moveToFirst()) c.getString(0) else null
+                    }
+                }.getOrNull()
+                when (val result = contentResolver.openInputStream(uri)?.use { RouteFileReader.read(name, it) }) {
+                    null -> problem = "The file could not be opened. Try again."
+                    is RouteFileReader.Result.Problem -> problem = result.message
+                    is RouteFileReader.Result.Ok -> {
+                        result.route.save(target)
+                        shown = result
+                    }
+                }
+            } catch (e: Exception) {
+                Log.w("MainActivity", "Route file could not be read", e)
+                problem = "The file could not be read. Copy it to the phone and try again."
+            }
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                val ok = shown
+                if (ok == null) {
+                    AlertDialog.Builder(this).setTitle("Route file not shown").setMessage(problem).setPositiveButton("OK", null).show()
+                    return@runOnUiThread
+                }
+                val route = ok.route
+                mapView.fileRoute = route
+                (route.lines.firstOrNull()?.firstOrNull() ?: route.marks.firstOrNull())?.let { mapView.centerOn(it.lat, it.lon) }
+                val count = route.pointCount
+                var said = "Route shown: ${route.name.ifEmpty { "route file" }}, $count waypoint${if (count == 1) "" else "s"}."
+                if (ok.skipped > 0) said += " ${ok.skipped} left out: no position."
+                Toast.makeText(this, said, Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -294,24 +397,28 @@ class MainActivity : Activity() {
 
     // ---------- the weather on the phone ----------
 
-    private fun showNoWeatherYet() {
-        hourLabel.text = "No weather on the phone"
+    /** Until the weather on the phone is read (a moment): the chart says it is getting the weather, never "press Download". */
+    private fun showReadingWeather() {
+        hourLabel.text = ""
         prevHourBtn.isEnabled = false
         nextHourBtn.isEnabled = false
-        statusView.text = "No weather on the phone."
+        statusView.text = ""
+        if (Running.job == null) mapView.progressText = GETTING
     }
 
     /**
      * Shows what is on the phone. [fresh] = read the storage again (after a download or a delete);
      * otherwise weather opened before in this run of the app is used as it is.
      */
-    private fun reloadWeather(keepTime: Long?, fresh: Boolean = true, autoIfEmpty: Boolean = false) {
+    private fun reloadWeather(keepTime: Long?, fresh: Boolean = true, autoFetch: Boolean = false, pruneOld: Boolean = false) {
         val mine = ++reloadsAsked
         val kept = if (fresh || Kept.tier != tier) null else Kept.book
         val repo = repository
         val landMasks = masks
+        val keep = KeepWeather.ofKey(prefs.getString(SettingsActivity.KEY_KEEP, null))
         worker.execute {
-            val newBook = kept ?: repo.index().let { found -> WeatherBook(found, landMasks) { repo.fieldAt(found, it) } }
+            val pruned = if (pruneOld) runCatching { repo.deleteOlderThan(keep.days) }.getOrDefault(0) else 0
+            val newBook = (if (pruned > 0) null else kept) ?: repo.index().let { found -> WeatherBook(found, landMasks) { repo.fieldAt(found, it) } }
             val index = newBook.index
             val at = keepTime?.let { index.times.indexOf(it) }?.takeIf { it >= 0 } ?: index.indexNearest(System.currentTimeMillis() / 1000L)
             val time = index.times.getOrNull(at)
@@ -328,11 +435,28 @@ class MainActivity : Activity() {
                     mapView.legendOpen = true
                     prefs.edit().putBoolean("legend_shown", true).apply()
                 }
+                if (pruned > 0) {
+                    Toast.makeText(this, "Weather saved more than ${keep.days} days ago was deleted.", Toast.LENGTH_LONG).show()
+                }
+                // Only when the app opens, once: no weather on the phone (first start, or all deleted) brings the
+                // world weather; weather all past its last forecast time is as good as none and is fetched again
+                // for the same sea areas. Weather still in date is never refreshed by itself: ship internet is
+                // paid by the byte.
+                if (autoFetch) {
+                    val plan = AutoWeather.plan(index, System.currentTimeMillis() / 1000L, Running.job != null, Kept.autoTried, Kept.autoCancelled)
+                    if (plan != AutoWeather.Plan.Nothing) Kept.autoTried = true
+                    when (plan) {
+                        AutoWeather.Plan.World -> startAllAreas()
+                        is AutoWeather.Plan.Again -> startDownload(WeatherArea.SCREEN, plan.tileIds)
+                        AutoWeather.Plan.Nothing -> Unit
+                    }
+                }
+                // "Getting the weather" from the opening goes once the weather is read, unless a download now runs.
+                if (Running.job == null && mapView.progressText == GETTING) {
+                    mapView.progressText = if (Kept.noInternet && index.isEmpty) NO_INTERNET else null
+                }
                 updateStatus()
                 updateTimeControls()
-                // No weather on the phone at all (first start, or after Delete): the world weather is fetched
-                // by itself, no question. Never when weather is only old: ship internet is paid by the byte.
-                if (autoIfEmpty && index.isEmpty && Running.job == null && !Kept.autoCancelled) startAllAreas()
             }
             // The tracks of the lows take every forecast time, so they come a moment after the chart.
             val storms = repository.cachedStormsList()
@@ -374,7 +498,8 @@ class MainActivity : Activity() {
         // Free keeps LATER on at its last time: a press there tells what Pro gives
         nextHourBtn.isEnabled = times.isNotEmpty() && (timeIndex < times.size - 1 || tier == ForecastTier.FREE)
         hourLabel.text = if (times.isEmpty()) {
-            "No weather on the phone"
+            // while the first weather comes the chart says how far it is; nothing here says otherwise
+            if (Running.job != null) "" else "No weather on the phone"
         } else {
             val time = times[timeIndex]
             val hour = index?.forecastHourAt(time)
@@ -419,10 +544,11 @@ class MainActivity : Activity() {
         }
         var tapped: Int? = null
         val ask = AlertDialog.Builder(this)
+            .setCustomTitle(dialogTitle("Download weather, ${DownloadPlan.daysText(tier)}",
+                StatusText.lastDownloadText(repository.note(), book?.index?.runSeconds)))
         // Free on Google Play: more days is one press away here
         if (tier == ForecastTier.FREE && ProShop.current != null) ask.setNeutralButton("Get Pro, 10 days") { _, _ -> buyPro() }
         ask
-            .setTitle("Download weather, ${DownloadPlan.daysText(tier)}")
             .setSingleChoiceItems(choices.rows.map { it.label }.toTypedArray(), choices.first) { _, which -> tapped = which }
             .setPositiveButton("Download") { dialog, _ ->
                 // The row is asked from the list itself at this moment, not taken from a remembered tap.
@@ -433,6 +559,19 @@ class MainActivity : Activity() {
             }
             .setNegativeButton("Cancel") { _, _ -> Toast.makeText(this, "Nothing downloaded", Toast.LENGTH_SHORT).show() }
             .show()
+    }
+
+    /** The title of the download choice, with the last download and the age of the weather under it. */
+    private fun dialogTitle(title: String, under: String?): View {
+        val pad = (24 * resources.displayMetrics.density).toInt()
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad, pad, pad / 3)
+            addView(TextView(this@MainActivity).apply {
+                text = title; textSize = 20f; setTypeface(typeface, android.graphics.Typeface.BOLD)
+            })
+            if (under != null) addView(TextView(this@MainActivity).apply { text = under; textSize = 13f; alpha = 0.75f; setPadding(0, pad / 4, 0, 0) })
+        }
     }
 
     /** The weather for all sea areas, with the size in the line the chart shows meanwhile. */
@@ -512,6 +651,7 @@ class MainActivity : Activity() {
         // Said twice: a short message, and the first line of the status until the next download,
         // so the answer to the press is still there for someone who looked away.
         Kept.lastResult = say
+        if (result is ForecastRepository.DownloadResult.Done) prefs.edit().remove(SettingsActivity.KEY_AUTO_DELETED).apply()
         Toast.makeText(this, say, Toast.LENGTH_LONG).show()
         if (result is ForecastRepository.DownloadResult.Done && area == WeatherArea.ROUTE) recenterOnRoute()
         // a fresh forecast opens at the time nearest to now; a cut-off one stays where the user was
@@ -565,19 +705,23 @@ class MainActivity : Activity() {
         var autoCancelled = false
         /** The world weather failed for want of internet and the phone has none. */
         var noInternet = false
+        /** The chart already fetched by itself since the app was opened: once only, never a loop. */
+        var autoTried = false
     }
 
     companion object {
         /** Intent extra: "PAID" or "FREE" (default when absent). */
         const val EXTRA_TIER = "com.trozovka.wxlite.EXTRA_TIER"
         private const val DOWNLOAD_LABEL = "Download weather"
-        private const val NO_INTERNET = "No internet. Weather comes when the phone is online."
+        private const val NO_INTERNET = "Could not get the weather.\nCheck the internet, then press Try again."
+        private const val GETTING = "Getting the weather..."
         private val TEAL_BAR = Color.rgb(0, 105, 92)
         private val PANEL = Color.rgb(38, 50, 56)
         private val ON_DARK = Color.rgb(236, 239, 241)
 
         private const val REQUEST_SET_AREA = 1001
         private const val REQUEST_SETTINGS = 1002
+        private const val REQUEST_ROUTE_FILE = 1003
 
         /** True while a download runs (Settings asks before deleting the weather). */
         fun downloadRunning(): Boolean = Running.job != null

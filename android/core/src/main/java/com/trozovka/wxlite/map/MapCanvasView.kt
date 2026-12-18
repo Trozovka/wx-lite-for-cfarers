@@ -16,11 +16,13 @@ import com.trozovka.wxlite.chart.ChartModel
 import com.trozovka.wxlite.chart.ChartPalette
 import com.trozovka.wxlite.chart.ChartRenderer
 import com.trozovka.wxlite.chart.ChartSurface
+import com.trozovka.wxlite.chart.ChartUnits
 import com.trozovka.wxlite.chart.ChartView
 import com.trozovka.wxlite.chart.LandShape
 import com.trozovka.wxlite.chart.LowTrack
 import com.trozovka.wxlite.chart.StormPath
 import com.trozovka.wxlite.data.AreaPoint
+import com.trozovka.wxlite.data.RouteFile
 
 /**
  * The chart on the phone: it can be moved with one finger and zoomed with
@@ -56,11 +58,19 @@ class MapCanvasView @JvmOverloads constructor(
     var nightMode: Boolean = false
         set(value) { field = value; invalidate() }
 
+    /** A route opened from a file, shown as it is; null = none. */
+    var fileRoute: RouteFile? = null
+        set(value) { field = value; invalidate() }
+
+    /** Units for wind speed and pressure on the chart (Settings). */
+    var units: ChartUnits = ChartUnits.DEFAULT
+        set(value) { field = value; invalidate() }
+
     /** The legend box is open (true) or only its small button shows (false). A tap on the button changes it. */
     var legendOpen: Boolean = false
         set(value) { field = value; invalidate() }
 
-    /** Shown on the chart while a download runs and there is no weather yet. */
+    /** Shown on the chart, where there is no weather, while a download runs or the weather is read; may have two lines. */
     var progressText: String? = null
         set(value) { field = value; invalidate() }
 
@@ -154,6 +164,8 @@ class MapCanvasView @JvmOverloads constructor(
                 palette = if (nightMode) ChartPalette.NIGHT else ChartPalette.DAY,
                 legendOpen = legendOpen,
                 progress = progressText,
+                units = units,
+                fileRoute = fileRoute,
             ),
         )
         surface.canvas = null
@@ -185,7 +197,7 @@ class MapCanvasView @JvmOverloads constructor(
 
         override fun onSingleTapUp(e: MotionEvent): Boolean {
             // a tap on the Legend button, or on the open legend, opens or closes it
-            if (model != null && ChartRenderer.isLegendTap(surface, chartView(), legendOpen, e.x, e.y)) {
+            if (model != null && ChartRenderer.isLegendTap(surface, chartView(), legendOpen, e.x, e.y, units)) {
                 legendOpen = !legendOpen
                 playSoundEffect(android.view.SoundEffectConstants.CLICK)
             }

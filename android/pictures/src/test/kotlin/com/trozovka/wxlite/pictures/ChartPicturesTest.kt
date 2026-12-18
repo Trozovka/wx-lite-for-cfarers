@@ -3,11 +3,16 @@ package com.trozovka.wxlite.pictures
 import com.trozovka.wxlite.chart.ChartContent
 import com.trozovka.wxlite.chart.ChartPalette
 import com.trozovka.wxlite.chart.ChartRenderer
+import com.trozovka.wxlite.chart.ChartUnits
+import com.trozovka.wxlite.chart.PressureUnit
 import com.trozovka.wxlite.chart.ChartView
 import com.trozovka.wxlite.chart.Storm
 import com.trozovka.wxlite.chart.StormFix
 import com.trozovka.wxlite.chart.StormTracks
+import com.trozovka.wxlite.chart.WindUnit
 import com.trozovka.wxlite.data.AreaPoint
+import com.trozovka.wxlite.data.RouteFile
+import com.trozovka.wxlite.data.RoutePoint
 import com.trozovka.wxlite.data.Tiles
 import com.trozovka.wxlite.data.WeatherBook
 import com.trozovka.wxlite.map.MapTransform
@@ -38,6 +43,7 @@ class ChartPicturesTest {
         name: String, book: WeatherBook?, step: Int, width: Int, height: Int, centreLat: Double, centreLon: Double,
         dpPerDegree: Double?, night: Boolean = false, route: List<AreaPoint> = emptyList(), storms: List<Storm> = emptyList(),
         landscape: Boolean = false, legendOpen: Boolean = false, progress: String? = null,
+        units: ChartUnits = ChartUnits.DEFAULT, fileRoute: RouteFile? = null,
     ): AwtSurface {
         val min = MapTransform.minScaleFor(width.toDouble(), height.toDouble())
         val scale = dpPerDegree?.let { maxOf(it * density, min) } ?: min
@@ -61,6 +67,8 @@ class ChartPicturesTest {
                 palette = if (night) ChartPalette.NIGHT else ChartPalette.DAY,
                 legendOpen = legendOpen,
                 progress = progress,
+                units = units,
+                fileRoute = fileRoute,
             ),
         )
         surface.save(File(out, "$name.png"))
@@ -79,6 +87,26 @@ class ChartPicturesTest {
         for (y in 100 until 1300 step 7) for (x in 0 until 1080 step 7) colours.add(s.image.getRGB(x, y))
         assertTrue("the Legend button is drawn, the legend itself is closed", "LEGEND" in s.texts && s.texts.none { it.startsWith("Low: under") })
         assertTrue("picture looks empty", colours.size > 20)
+    }
+
+    @Test
+    fun `route from a file and other units, day and night`() {
+        val book = SampleWeather.book(SampleWeather.bundled)
+        // an invented passage across the North Atlantic, with one waypoint not on the line
+        val route = RouteFile("MV Example Star test passage",
+            listOf(listOf(RoutePoint(49.0, -5.0, "A"), RoutePoint(47.0, -20.0, "B"), RoutePoint(44.0, -40.0, "C"), RoutePoint(42.0, -60.0, "D"))),
+            listOf(RoutePoint(46.0, -30.0, "Mark")))
+        val units = ChartUnits(WindUnit.MPS, PressureUnit.INHG)
+        for (night in listOf(false, true)) {
+            val s = render(if (night) "route-file-night" else "route-file-day", book, 0, 1080, 1380, 45.0, -30.0, 9.0,
+                night = night, legendOpen = true, units = units, fileRoute = route)
+            val pink = (if (night) ChartPalette.NIGHT else ChartPalette.DAY).fileRoute and 0xFFFFFF
+            var found = 0
+            for (y in 0 until 1380 step 2) for (x in 0 until 1080 step 2) if (s.image.getRGB(x, y) and 0xFFFFFF == pink) found++
+            assertTrue("the route from the file is drawn", found > 200)
+            assertTrue("isobars in inHg", s.texts.any { Regex("^(2[89]|3[01])\\.\\d\\d$").matches(it) })
+            assertTrue("legend in the chosen units", s.texts.contains("Gale line, 17 m/s"))
+        }
     }
 
     @Test

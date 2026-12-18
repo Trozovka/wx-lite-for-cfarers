@@ -48,6 +48,8 @@ class ChartPalette(
     val tint: IntArray,
     /** Colour laid over strong wind, see-through, once per limit: the areas over each other grow darker. */
     val windTint: Int = 0,
+    /** A route opened from a file: a pink-red that no weather mark uses, clear on the day and the night chart. */
+    val fileRoute: Int = rgb(216, 27, 96),
 ) {
     companion object {
         fun rgb(r: Int, g: Int, b: Int): Int = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
