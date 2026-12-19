@@ -1,18 +1,10 @@
 # WX for Seafarers
 
-**Weather chart for your voyage, made for slow internet at sea.** One small download, a few hundred KB, brings wind, pressure and tropical storms for your route. After that it works offline and reads like a weather fax.
+WX for Seafarers is an Android weather chart for your voyage, made for slow internet at sea. One small download, a few hundred KB, brings wind, pressure and tropical storms for your route. After that it works offline and reads like a weather fax.
 
 **Why it matters.** Weather websites do not open on a ship's connection, and a weather fax is not always received. With this the Master sees the next days' weather on his route for the cost of one small email attachment.
 
 One app, open source (GPLv3). Free with a 1-day forecast. A one-time Pro unlock inside the app gives the 10-day forecast.
-
-It reads like a surface weather chart: isobars every 4 hPa, highs and lows, wind barbs, gale areas,
-and tropical cyclones worldwide (Atlantic and East/Central Pacific from NHC; West Pacific typhoons, North Indian Ocean and Southern Hemisphere from JTWC).
-Low pressure is coloured yellow to orange and strong wind (28 kt and more) purple, so you see at a glance where a low, a gale or a typhoon is and where it goes as you press Later.
-It downloads small data files (tens to a few hundred KB), not heavy map pictures, then works without internet.
-
-Note: this repo keeps its old name `wx-lite-for-cfarers` on purpose. The app downloads its weather data
-from `trozovka.github.io/wx-lite-for-cfarers/`, and renaming the repo would cut off every installed copy.
 
 Made by **John Winsome Munar**, Master Mariner ([captainmunar.com](https://captainmunar.com) · [GitHub](https://github.com/Trozovka)).
 
@@ -20,23 +12,24 @@ Keywords: marine weather, offline weather, weather fax, GRIB, wind, isobars, hur
 
 ---
 
-## A small download, made for ship internet
-
-The whole app is **0.7 MB** (under 1 MB). Many phone apps are far bigger, which uses a good part of a data allowance at sea. This one can be installed and updated even on a slow link, opens at once, and suits an older or cheaper phone.
-
-It is small because it is written for Android itself, so the phone already has everything it needs. It carries no advertising and no tracking code, and it needs no account.
-
-## How it is made
-
-Every change is recorded here on GitHub. Automated tests run before a version goes out. Each release is signed, and the direct download comes with a checksum so you can confirm the file is the one I published. The source code is here for anyone to read.
-
 ## For seafarers
 
-### Why it exists
+### Get the app
 
-At sea, data is limited and every megabyte counts. Normal weather apps assume
-fast internet. This app opens fast, shows the last downloaded weather straight away, and only uses the
-internet when you press **Download weather**. The size is shown before the download starts.
+- **Google Play:** the app is in closed testing now and opens to everyone when Google approves it. The link will be put here and on [captainmunar.com](https://captainmunar.com).
+- **Direct download, for phones without Google Play:** the APK is on
+  **[GitHub Releases](https://github.com/Trozovka/wx-lite-for-cfarers/releases)**, also reached from
+  [captainmunar.com](https://captainmunar.com). Android asks you to allow installs from this source the first
+  time. That is normal for a download outside Google Play. The Pro unlock is bought through Google Play, so the
+  direct download has the 1-day forecast.
+
+Questions or a fault to report: hello@captainmunar.com.
+
+### How to use it
+
+Open the app while you have internet and press **Download weather**. After that it works offline.
+The app shows the last downloaded weather straight away. It uses the internet only to download weather:
+when you press **Download weather**, and by itself when the phone has no weather or only old weather.
 
 ### What it does
 
@@ -78,9 +71,7 @@ internet when you press **Download weather**. The size is shown before the downl
   says how many bytes the last download used (as Android counted them) and when the weather was made.
   Nothing extra is asked of the server to show this.
 - Earlier/Later buttons to step through the forecast, with the valid UTC date and time. The chart opens at the time nearest to now.
-- Works fully offline after a download. Where no weather is downloaded the chart is hatched and says so.
-- Weather covers 60 S to 90 N all the way round the world (see Coverage below).
-- Free: 1-day forecast. Pro unlock (one-time, inside the app): 10-day forecast.
+- Where no weather is downloaded the chart is hatched and says so.
 
 How much is downloaded (measured December 2026): a route through two sea areas is about 60 KB for 1 day and
 about 200 KB for 10 days; the whole world is about 0.7 MB for 1 day and about 2.4 MB for 10 days.
@@ -96,22 +87,20 @@ The chart is a plain latitude and longitude grid, so far north it is stretched e
 of longitude is drawn about six times too wide); the weather on it is still right.
 The grid is 1 degree for days 1 to 3 and 2 degrees for days 4 to 10.
 
-### Get the app
+### A small download, made for ship internet
 
-- **Google Play:** the app is in closed testing now and opens to everyone when Google approves it. The link will be put here and on [captainmunar.com](https://captainmunar.com).
-- **Direct download, for phones without Google Play:** the APK is on
-  **[GitHub Releases](https://github.com/Trozovka/wx-lite-for-cfarers/releases)**, also reached from
-  [captainmunar.com](https://captainmunar.com). Android asks you to allow installs from this source the first
-  time. That is normal for a download outside Google Play. The Pro unlock is bought through Google Play, so the
-  direct download has the 1-day forecast.
+The whole app is **0.7 MB** (under 1 MB). Many phone apps are far bigger, which uses a good part of a data allowance at sea. This one can be installed and updated even on a slow link, opens at once, and suits an older or cheaper phone. It is small because it is written for Android itself, so the phone already has everything it needs. It carries no advertising and no tracking code, and it needs no account.
 
-Open the app while you have internet and press **Download weather**. After that it works offline.
+### How it is made
 
-Questions or a fault to report: hello@captainmunar.com.
+Every change is recorded here on GitHub. Automated tests run before a version goes out. Each release is signed, and the direct download comes with a checksum so you can confirm the file is the one I published. The source code is here for anyone to read.
 
 ---
 
 ## For developers
+
+Note: this repo keeps its old name `wx-lite-for-cfarers` on purpose. The app downloads its weather data
+from `trozovka.github.io/wx-lite-for-cfarers/`, and renaming the repo would cut off every installed copy.
 
 ### Tech stack
 
@@ -123,7 +112,7 @@ Questions or a fault to report: hello@captainmunar.com.
 - **The chart is worked out on the phone** from the downloaded pressure and wind: isobars, highs and lows,
   the colour of lows, where each low goes, gale areas. All downloaded sea areas are joined into one grid first,
   so nothing breaks at the joins or at longitude 180.
-- **Data pipeline:** Python, pulling NOAA's public-domain GFS data (pressure/wind/temperature) and NHC
+- **Data pipeline:** Python, pulling NOAA's GFS data (pressure/wind/temperature) and NHC
   tropical cyclone data, packed into a compact binary format (`.wxl`). NOAA data is public domain and free to pass on.
 - **Hosting:** GitHub Actions (scheduled build) + GitHub Pages (static files). No server to run or pay for.
 - **Coastlines:** Natural Earth 110m public-domain land data, bundled as a compact binary asset.
