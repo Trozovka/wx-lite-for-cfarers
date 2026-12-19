@@ -7,6 +7,8 @@ import com.trozovka.wxlite.data.HowTo
 
 /** How to use: a full page of short lines, with room between them. */
 class HowToActivity : Activity() {
+    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(TabletFit.wrap(base))
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val tier = if (intent.getStringExtra(MainActivity.EXTRA_TIER) == "PAID") ForecastTier.PAID else ForecastTier.FREE
