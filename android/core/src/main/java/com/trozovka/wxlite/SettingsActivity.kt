@@ -31,6 +31,8 @@ import com.trozovka.wxlite.data.UpdateLink
  * What changes the chart is told back to the chart page when this page closes.
  */
 class SettingsActivity : Activity() {
+    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(TabletFit.wrap(base))
+
     private val prefs by lazy { getSharedPreferences("wx_prefs", MODE_PRIVATE) }
     private lateinit var tier: ForecastTier
     private var deleted = false
@@ -228,7 +230,7 @@ class SettingsActivity : Activity() {
                 if (found == null) {
                     AlertDialog.Builder(this).setTitle("Nothing restored")
                         .setMessage("This is not a backup of WX for Seafarers. Pick the file made with Backup everything.")
-                        .setPositiveButton("OK", null).show()
+                        .setPositiveButton("OK", null).showFit()
                     return@runOnUiThread
                 }
                 AlertDialog.Builder(this)
@@ -237,7 +239,7 @@ class SettingsActivity : Activity() {
                         "A copy of them is kept first, and Undo puts them back.")
                     .setPositiveButton("Restore") { _, _ -> restore(found) }
                     .setNegativeButton("Cancel") { _, _ -> Toast.makeText(this, "Nothing restored", Toast.LENGTH_SHORT).show() }
-                    .show()
+                    .showFit()
             }
         }.start()
     }
@@ -268,7 +270,7 @@ class SettingsActivity : Activity() {
                 build()
                 Toast.makeText(this, "Put back as before", Toast.LENGTH_SHORT).show()
             }
-            .show()
+            .showFit()
     }
 
     private fun apply(data: BackupData) {
@@ -301,7 +303,7 @@ class SettingsActivity : Activity() {
                 dialog.dismiss()
             }
             .setNegativeButton("Cancel", null)
-            .show()
+            .showFit()
     }
 
     /** The route file shown on the chart, in a few words. Read once when the page opens: it is a small file. */
@@ -326,7 +328,7 @@ class SettingsActivity : Activity() {
                 Toast.makeText(this, "Route file removed from the chart", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton("Cancel") { _, _ -> Toast.makeText(this, "Nothing removed", Toast.LENGTH_SHORT).show() }
-            .show()
+            .showFit()
     }
 
     private fun nightText() = if (prefs.getBoolean(KEY_NIGHT, false)) "On: light lines on dark" else "Off: dark lines on light"
@@ -353,7 +355,7 @@ class SettingsActivity : Activity() {
                 Toast.makeText(this, "Weather deleted", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton("Cancel") { _, _ -> Toast.makeText(this, "Nothing deleted", Toast.LENGTH_SHORT).show() }
-            .show()
+            .showFit()
     }
 
     /** Opens the page where a newer version would be, outside the app. The app fetches nothing for this. */

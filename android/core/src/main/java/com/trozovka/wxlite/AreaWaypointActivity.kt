@@ -29,6 +29,8 @@ import com.trozovka.wxlite.data.WaypointList
  * downloaded for the sea areas the route passes through.
  */
 class AreaWaypointActivity : Activity() {
+    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(TabletFit.wrap(base))
+
     private lateinit var areaStore: AreaStore
     private lateinit var list: WaypointList<WaypointRow>
     private lateinit var listBox: LinearLayout

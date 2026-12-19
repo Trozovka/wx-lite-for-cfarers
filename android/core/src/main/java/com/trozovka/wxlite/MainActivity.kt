@@ -53,6 +53,8 @@ import java.util.concurrent.Executors
  * FREE = 1-day forecast, PAID = 10-day forecast.
  */
 class MainActivity : Activity() {
+    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(TabletFit.wrap(base))
+
     private lateinit var areaStore: AreaStore
     private lateinit var repository: ForecastRepository
     private lateinit var tier: ForecastTier
@@ -316,7 +318,7 @@ class MainActivity : Activity() {
             .setTitle("Route")
             .setView(box)
             .setNegativeButton("Cancel", null)
-            .show()
+            .showFit()
     }
 
     /** The route file kept on the phone, read off the screen's thread. */
@@ -357,7 +359,7 @@ class MainActivity : Activity() {
                 if (isDestroyed) return@runOnUiThread
                 val ok = shown
                 if (ok == null) {
-                    AlertDialog.Builder(this).setTitle("Route file not shown").setMessage(problem).setPositiveButton("OK", null).show()
+                    AlertDialog.Builder(this).setTitle("Route file not shown").setMessage(problem).setPositiveButton("OK", null).showFit()
                     return@runOnUiThread
                 }
                 val route = ok.route
@@ -558,7 +560,7 @@ class MainActivity : Activity() {
                 startDownload(choice.area, choice.tileIds)
             }
             .setNegativeButton("Cancel") { _, _ -> Toast.makeText(this, "Nothing downloaded", Toast.LENGTH_SHORT).show() }
-            .show()
+            .showFit()
     }
 
     /** The title of the download choice, with the last download and the age of the weather under it. */
@@ -670,7 +672,7 @@ class MainActivity : Activity() {
                 .setPositiveButton("Get Pro") { _, _ -> buyPro() }
                 .setNegativeButton("Not now", null)
         }
-        dialog.show()
+        dialog.showFit()
     }
 
     private fun buyPro() {
