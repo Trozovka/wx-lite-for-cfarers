@@ -16,6 +16,7 @@ kotlin {
             "**/AreaWaypointActivity.kt",
             "**/SettingsActivity.kt",
             "**/HowToActivity.kt",
+            "**/TabletFit.kt",
             "**/Pages.kt",
             "**/ProShop.kt",
             "**/map/MapCanvasView.kt",
